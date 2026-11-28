@@ -1,0 +1,932 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Visual identity</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../loading_screen.css">
+<style>
+/* The page of the visual identity: on the left the editor, on the right one
+   sheet per tab (colour, type, UI / logo / loading screen). Start: deno task visual_identity.
+   Everything is saved in visual_identity.json, see readme_mgc.md. */
+
+:root {
+  /* colours of the editor itself, fixed. The brand acts only in the sheets on the right (.sheet). */
+  --e-surface: #171c20;
+  --e-stage: #0c0f11;
+  --e-text: #e8ecef;
+  --e-muted: #98a3ab;
+  --e-line: #2e363c;
+  --e-accent: #9cc3ea;
+  --e-warn: #ff9d6c;
+  color-scheme: dark;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  margin: 0;
+  height: 100vh;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / 380px minmax(0, 1fr);
+  background: var(--e-surface);
+  color: var(--e-text);
+  font: 14px/1.4 system-ui, sans-serif;
+}
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { opacity: .45; cursor: default; }
+
+/* ---------- bar ---------- */
+.bar {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 16px;
+  border-bottom: 1px solid var(--e-line);
+}
+.bar h1 { margin: 0; font-size: 15px; font-weight: 600; }
+.bar code { font-size: 12px; color: var(--e-muted); }
+#status { margin-left: auto; color: var(--e-muted); }
+.bar button, #add, #logo_file_list button, .sheet-tool button {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--e-line);
+  border-radius: 4px;
+  background: var(--e-surface);
+}
+#save { border-color: var(--e-accent); background: var(--e-accent); color: var(--e-surface); }
+
+.tabs { display: flex; gap: 4px; align-self: stretch; margin: -9px 0 -9px 8px; }
+.tabs a {
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  border-bottom: 2px solid transparent;
+  color: var(--e-muted);
+  text-decoration: none;
+}
+.tabs a:hover { color: var(--e-text); }
+.tabs [aria-current] { border-color: var(--e-accent); color: var(--e-text); font-weight: 600; }
+
+/* ---------- editor on the left ---------- */
+.editor { overflow: auto; padding: 0 16px 40px; border-right: 1px solid var(--e-line); }
+.editor h2 {
+  margin: 26px 0 10px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--e-muted);
+}
+.editor h3 { margin: 16px 0 6px; font-size: 13px; font-weight: 600; }
+.editor input:not([type=color], [type=range]), .editor select {
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--e-line);
+  border-radius: 4px;
+  background: var(--e-surface);
+}
+.editor [aria-invalid=true] { border-color: var(--e-warn); }
+.bar :focus-visible, .editor :focus-visible { outline: 2px solid var(--e-accent); outline-offset: 1px; }
+
+.field, .color, .role, .function { display: grid; align-items: center; gap: 8px; margin-bottom: 6px; }
+.field { grid-template-columns: 104px minmax(0, 1fr); }
+.color { grid-template-columns: 30px minmax(0, 1fr) 88px 30px; }
+.role { grid-template-columns: 104px 18px minmax(0, 1fr) 62px; }
+.function { grid-template-columns: 104px 30px minmax(0, 1fr); }
+.legend { font-size: 12px; color: var(--e-muted); }
+
+.editor input[type=color] {
+  width: 30px;
+  height: 30px;
+  padding: 2px;
+  border: 1px solid var(--e-line);
+  border-radius: 4px;
+  background: none;
+  cursor: pointer;
+}
+.editor ::-webkit-color-swatch-wrapper { padding: 0; }
+.editor ::-webkit-color-swatch { border: 0; border-radius: 2px; }
+.editor ::-moz-color-swatch { border: 0; border-radius: 2px; }
+[data-path-hex] { font-family: ui-monospace, monospace; font-size: 13px; }
+.color button { height: 30px; border: 0; background: none; font-size: 18px; color: var(--e-muted); }
+.role i { width: 18px; height: 18px; border: 1px solid var(--e-line); border-radius: 3px; }
+
+.range { display: grid; grid-template-columns: minmax(0, 1fr) 62px; align-items: center; gap: 8px; }
+.range input { width: 100%; margin: 0; accent-color: var(--e-accent); }
+.range output { text-align: right; color: var(--e-muted); font-variant-numeric: tabular-nums; }
+.hint { margin: 0 0 8px 112px; font-size: 12px; color: var(--e-muted); }
+.hint.warn, #contrast .low { color: var(--e-warn); }
+#contrast { margin: 0; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }
+#contrast li { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; }
+
+/* ---------- sheets on the right: everything here follows the --vi-* variables of the brand ---------- */
+.stage { overflow: auto; padding: 32px; background: var(--e-stage); }
+.sheet {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 48px 56px 64px;
+  background: var(--vi-background);
+  color: var(--vi-text);
+  font-family: var(--vi-font-body);
+  font-weight: var(--vi-weight-body);
+  font-size: var(--vi-size-body);
+  line-height: var(--vi-leading);
+}
+.sheet h1, .sheet h2, .sheet h3, .sheet p, .sheet figure { margin: 0; }
+.sheet .muted { color: var(--vi-muted); }
+.sheet :focus-visible { outline: 2px solid var(--vi-primary); outline-offset: 2px; }
+.sheet a { color: var(--vi-primary); text-underline-offset: .15em; }
+.sheet header h1 { color: var(--vi-primary); }
+.sheet section > h2 {
+  margin: 48px 0 20px;
+  padding-top: 12px;
+  border-top: 1px solid var(--vi-border);
+  font: inherit;
+  font-size: var(--vi-size-small);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--vi-muted);
+}
+
+.t-h1, .t-h2, .t-h3 {
+  font-family: var(--vi-font-heading);
+  font-weight: var(--vi-weight-heading);
+  letter-spacing: var(--vi-tracking);
+  line-height: 1.15;
+}
+.t-h1 { font-size: var(--vi-size-h1); }
+.t-h2 { font-size: var(--vi-size-h2); }
+.t-h3 { font-size: var(--vi-size-h3); }
+.t-small { font-size: var(--vi-size-small); }
+.t-mono { font-family: var(--vi-font-mono); font-weight: var(--vi-weight-mono); }
+
+.swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px; }
+.swatch div { height: 88px; border: 1px solid var(--vi-border); border-radius: var(--vi-radius); }
+.swatch figcaption { display: grid; margin-top: 8px; font-size: var(--vi-size-small); font-variant-numeric: tabular-nums; }
+.swatch b { font-size: var(--vi-size-body); font-weight: 600; }
+.swatches--function div { height: 44px; }
+
+.usage { width: 100%; margin-top: 32px; border-collapse: collapse; font-size: var(--vi-size-small); font-variant-numeric: tabular-nums; }
+.usage caption { padding-bottom: 8px; text-align: left; color: var(--vi-muted); }
+.usage td { padding: 6px 16px 6px 0; border-top: 1px solid var(--vi-border); }
+.usage i {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-right: 8px;
+  border: 1px solid var(--vi-border);
+  vertical-align: -2px;
+}
+.sheet .subhead { margin: 32px 0 12px; font-size: var(--vi-size-small); color: var(--vi-muted); }
+
+.type { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 4px 24px; align-items: baseline; }
+.type + .type { margin-top: 20px; }
+.type .meta { display: grid; font-size: var(--vi-size-small); color: var(--vi-muted); font-variant-numeric: tabular-nums; }
+.type .meta b { font-weight: 600; color: var(--vi-text); }
+
+.ui { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 32px; align-items: start; }
+.stack { display: grid; gap: 16px; }
+.buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.btn {
+  padding: var(--vi-padding) calc(var(--vi-padding) * 1.8);
+  border: var(--vi-border-width) solid var(--vi-primary);
+  border-radius: var(--vi-radius);
+  background: var(--vi-primary);
+  color: var(--vi-on-primary);
+  font-weight: 600;
+  line-height: 1.25;
+}
+.btn.outline { background: none; color: var(--vi-primary); }
+.btn.danger { border-color: var(--vi-danger); background: none; color: var(--vi-danger); }
+.f { display: grid; gap: 4px; font-size: var(--vi-size-small); font-weight: 600; }
+.f input, .f select {
+  width: 100%;
+  padding: var(--vi-padding) calc(var(--vi-padding) * 1.2);
+  border: var(--vi-border-width) solid var(--vi-border);
+  border-radius: var(--vi-radius);
+  background: var(--vi-surface);
+  font-size: var(--vi-size-body);
+  font-weight: var(--vi-weight-body);
+  line-height: 1.25;
+}
+.f input::placeholder { color: var(--vi-muted); opacity: 1; }
+.check { display: flex; align-items: center; gap: 8px; }
+.check input { width: 1.1em; height: 1.1em; margin: 0; accent-color: var(--vi-primary); }
+.card {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  padding: calc(var(--vi-padding) * 2);
+  border: var(--vi-border-width) solid var(--vi-border);
+  border-radius: var(--vi-radius);
+  background: var(--vi-surface);
+}
+.badge {
+  padding: 1px 8px;
+  border: var(--vi-border-width) solid var(--vi-border);
+  border-radius: var(--vi-radius);
+  font-size: var(--vi-size-small);
+  color: var(--vi-muted);
+}
+.readout { display: flex; gap: 12px; font-family: var(--vi-font-mono); font-size: var(--vi-size-small); }
+.readout span:nth-child(1) { color: var(--vi-axis-x); }
+.readout span:nth-child(2) { color: var(--vi-axis-y); }
+.readout span:nth-child(3) { color: var(--vi-axis-z); }
+.notice { padding: 6px 10px; border-left: 3px solid var(--vi-warning); background: var(--vi-surface); font-size: var(--vi-size-small); }
+
+/* ---------- sheet logo ---------- */
+#logo { max-width: 1120px; }
+.logos { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 40px; margin-top: 40px; }
+/* the rows belong to the outer grid, so both logos stand row by row at the same height */
+.logo { display: grid; grid-template: subgrid / minmax(0, 1fr); row-gap: 16px; }
+.logo h3 { margin-top: 24px; }
+/* area of the logo, as large as the animations below it */
+.mark, .logo canvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border: var(--vi-border-width) solid var(--vi-border);
+  border-radius: var(--vi-radius);
+  background: var(--vi-background);
+  color: var(--vi-primary);
+}
+.mark { display: grid; place-items: center; }
+.mark svg { width: 50%; height: 50%; }
+.sizes { display: flex; align-items: flex-end; gap: 24px; color: var(--vi-primary); }
+.sizes figcaption { margin-top: 6px; text-align: center; }
+.sizes figcaption, .animation figcaption, .logo code { font-size: var(--vi-size-small); color: var(--vi-muted); }
+.logo code { display: block; overflow-wrap: anywhere; }
+.logo canvas { cursor: zoom-in; }
+.logo canvas:fullscreen { border: 0; border-radius: 0; cursor: zoom-out; }
+.animation figcaption { margin-top: 8px; }
+.animation b { margin-right: 8px; font-size: var(--vi-size-body); font-weight: 600; color: var(--vi-text); }
+
+/* ---------- sheet loading screen ---------- */
+#loading { max-width: 1120px; }
+.sheet-tool { display: flex; gap: 8px; margin: 24px 0 16px; }
+.sheet-tool button { border-color: var(--vi-border); background: var(--vi-surface); color: var(--vi-text); }
+/* the screen of the app, here in a frame of 16:9 instead of the whole window */
+.loading-frame {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border: var(--vi-border-width) solid var(--vi-border);
+  border-radius: var(--vi-radius);
+}
+/* a window of 1920 × 1080 px, scaled down into the frame (--n-scl, set by f_scale_frame) */
+.loading-window { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform: scale(var(--n-scl, .4)); transform-origin: 0 0; }
+.loading-window .loading-screen { position: absolute; }
+.loading-frame:fullscreen { border: 0; border-radius: 0; }
+
+@media (max-width: 860px) {
+  body { display: block; height: auto; }
+  .editor { border-right: 0; border-bottom: 1px solid var(--e-line); }
+  .stage { padding: 16px; }
+  .sheet { padding: 28px 20px 40px; }
+  .type { grid-template-columns: minmax(0, 1fr); }
+}
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <h1>Visual identity</h1>
+  <!-- one tab per sheet: the anchor is the id of the sheet -->
+  <nav class="tabs" aria-label="Sheets">
+    <a href="#sheet">Colour, type, UI</a>
+    <a href="#logo">Logo</a>
+    <a href="#loading">Loading screen</a>
+  </nav>
+  <code>webserved_dir/visual_identity/visual_identity.json</code>
+  <span id="status" role="status">Loading …</span>
+  <button id="discard" disabled>Discard</button>
+  <button id="save">Save</button>
+</header>
+
+<div class="editor" id="editor">
+  <h2>Brand</h2>
+  <label class="field"><span>Name</span><input data-path="s_name"></label>
+
+  <h2>Replace logo</h2>
+  <div id="logo_file_list"></div>
+  <p class="hint" id="logo_status">Lines from the file, fitted into 24 × 24.</p>
+  <input type="file" id="logo_file" accept=".dxf,.svg" hidden>
+
+  <h2>Palette</h2>
+  <div id="color_list"></div>
+  <button id="add">+ Colour</button>
+
+  <h2>Type</h2>
+  <h3>Headings</h3>
+  <label class="field"><span>Family</span><input data-path="o_font.o_heading.s_family" list="family_list" spellcheck="false"></label>
+  <p class="hint" data-status-font="o_heading"></p>
+  <label class="field"><span>Weight</span><select data-path="o_font.o_heading.n_weight" data-num></select></label>
+  <label class="field"><span>Tracking</span>
+    <span class="range"><input type="range" data-path="o_font.o_heading.n_em__tracking" data-unit="em" min="-0.05" max="0.1" step="0.005"><output></output></span>
+  </label>
+
+  <h3>Body</h3>
+  <label class="field"><span>Family</span><input data-path="o_font.o_body.s_family" list="family_list" spellcheck="false"></label>
+  <p class="hint" data-status-font="o_body"></p>
+  <label class="field"><span>Weight</span><select data-path="o_font.o_body.n_weight" data-num></select></label>
+  <label class="field"><span>Size</span>
+    <span class="range"><input type="range" data-path="o_font.o_body.n_px__size" data-unit="px" min="10" max="22" step="1"><output></output></span>
+  </label>
+  <label class="field"><span>Leading</span>
+    <span class="range"><input type="range" data-path="o_font.o_body.n_leading" min="1.2" max="1.9" step="0.05"><output></output></span>
+  </label>
+  <label class="field"><span>Scale</span>
+    <select data-path="o_font.n_scale" data-num title="Factor from one font size to the next">
+      <option>1.125</option>
+      <option>1.2</option>
+      <option>1.25</option>
+      <option>1.333</option>
+      <option>1.5</option>
+    </select>
+  </label>
+
+  <h3>Numbers and code</h3>
+  <label class="field"><span>Family</span><input data-path="o_font.o_mono.s_family" list="family_list__mono" spellcheck="false"></label>
+  <p class="hint" data-status-font="o_mono"></p>
+  <label class="field"><span>Weight</span><select data-path="o_font.o_mono.n_weight" data-num></select></label>
+  <!-- any family of Google Fonts works; the first three come from the research for the visual concept -->
+  <datalist id="family_list">
+    <option>IBM Plex Sans</option>
+    <option>Inter</option>
+    <option>Space Grotesk</option>
+  </datalist>
+  <datalist id="family_list__mono">
+    <option>IBM Plex Mono</option>
+    <option>JetBrains Mono</option>
+  </datalist>
+
+  <h2>UI</h2>
+  <h3>Roles</h3>
+  <div class="role legend"><span>Role</span><span></span><span>Colour</span><span>Share %</span></div>
+  <div id="role_list"></div>
+
+  <h3>Contrast <span class="legend">(readable from 4.5)</span></h3>
+  <ul id="contrast"></ul>
+
+  <h3>Colours with a function</h3>
+  <p class="legend">Not part of the palette: they say something in the app.</p>
+  <div id="function_list"></div>
+
+  <h3>Form</h3>
+  <label class="field"><span>Corner radius</span>
+    <span class="range"><input type="range" data-path="o_ui.n_px__radius" data-unit="px" min="0" max="24" step="1"><output></output></span>
+  </label>
+  <label class="field"><span>Border</span>
+    <span class="range"><input type="range" data-path="o_ui.n_px__border" data-unit="px" min="0" max="4" step="1"><output></output></span>
+  </label>
+  <label class="field"><span>Padding</span>
+    <span class="range"><input type="range" data-path="o_ui.n_px__padding" data-unit="px" min="4" max="20" step="1"><output></output></span>
+  </label>
+
+  <h2>Logo animation</h2>
+  <label class="field"><span>Loading screen</span><select data-path="o_shader.s_name__animation__loading" id="animation_loading"></select></label>
+  <label class="field"><span>Isoline width</span>
+    <span class="range"><input type="range" data-path="o_shader.n_width__isoline" data-unit="× stroke" min="0" max="0.5" step="0.01"><output></output></span>
+  </label>
+  <label class="field"><span>Isoline shade</span>
+    <span class="range"><input type="range" data-path="o_shader.n_shade__isoline" min="0" max="1" step="0.05"><output></output></span>
+  </label>
+  <label class="field"><span>Isoline gap</span>
+    <span class="range"><input type="range" data-path="o_shader.n_gap__isoline" data-unit="× stroke" min="0.5" max="4" step="0.05"><output></output></span>
+  </label>
+</div>
+
+<main class="stage" id="stage">
+  <article class="sheet" id="sheet">
+    <header>
+      <h1 class="t-h1" id="b_name"></h1>
+      <p class="muted">Visual identity</p>
+    </header>
+
+    <section>
+      <h2>Colour</h2>
+      <div class="swatches" id="b_swatch_list"></div>
+      <table class="usage">
+        <caption>Roles</caption>
+        <tbody id="b_role_list"></tbody>
+      </table>
+      <p class="subhead">Colours with a function</p>
+      <div class="swatches swatches--function" id="b_function_list"></div>
+    </section>
+
+    <section>
+      <h2>Type</h2>
+      <div class="type">
+        <p class="meta"><b>Heading 1</b><span data-meta="h1"></span></p>
+        <p class="t-h1">Research everyone can access</p>
+      </div>
+      <div class="type">
+        <p class="meta"><b>Heading 2</b><span data-meta="h2"></span></p>
+        <p class="t-h2">Automation that works reliably</p>
+      </div>
+      <div class="type">
+        <p class="meta"><b>Heading 3</b><span data-meta="h3"></span></p>
+        <p class="t-h3">Open collaboration</p>
+      </div>
+      <div class="type">
+        <p class="meta"><b>Body</b><span data-meta="body"></span></p>
+        <p>We make scientific research more accessible through intelligent automation and open collaboration.</p>
+      </div>
+      <div class="type">
+        <p class="meta"><b>Small</b><span data-meta="small"></span></p>
+        <p class="t-small">Technology you can trust. Science everyone can access.</p>
+      </div>
+      <div class="type">
+        <p class="meta"><b>Numbers</b><span data-meta="mono"></span></p>
+        <p class="t-mono">X 12 840 · Y −3 215 · Z 512 · 0.84 µm/px</p>
+      </div>
+    </section>
+
+    <section>
+      <h2>UI elements</h2>
+      <div class="ui">
+        <div class="stack">
+          <div class="buttons">
+            <button class="btn">Start scan</button>
+            <button class="btn outline">Cancel</button>
+            <button class="btn danger">Delete</button>
+            <button class="btn" disabled>Disabled</button>
+          </div>
+          <label class="f">Sample<input type="text" placeholder="e.g. Aare, 28.11.2026"></label>
+          <label class="f">Objective<select><option>10×</option><option selected>20×</option><option>40×</option></select></label>
+          <label class="check"><input type="checkbox" checked>Autofocus</label>
+        </div>
+        <div class="card">
+          <span class="badge">Done</span>
+          <h3 class="t-h3">Scan 0142</h3>
+          <p>Sample Aare, objective 20×, 384 images.</p>
+          <p class="readout"><span>X 12 840</span><span>Y −3 215</span><span>Z 512</span></p>
+          <p class="notice">Not calibrated for this camera image.</p>
+          <a href="#">See images</a>
+        </div>
+      </div>
+    </section>
+  </article>
+
+  <article class="sheet" id="logo" hidden>
+    <header>
+      <h1 class="t-h1">Logo</h1>
+      <p class="muted">Lux is the company, MicroMatic the software. A click on an animation shows it full screen.</p>
+    </header>
+    <div class="logos" id="b_logo_list"></div>
+  </article>
+
+  <article class="sheet" id="loading" hidden>
+    <header>
+      <h1 class="t-h1">Loading screen</h1>
+      <p class="muted">What the app shows while it starts (loading_screen.module.js). A click on the screen ends it early, as in the app.</p>
+    </header>
+    <div class="sheet-tool">
+      <button id="loading_replay">Play again</button>
+      <button id="loading_fullscreen">Full screen</button>
+    </div>
+    <div class="loading-frame" id="loading_frame"></div>
+  </article>
+</main>
+
+<script type="module">
+import {
+    s_url__visual_identity, s_url__logo, a_o_logo, a_o_role, a_o_color__function, a_o_pair__contrast, a_s_name__animation,
+    f_a_n_rgb, f_o_s_hex__role, f_n_contrast, f_o_n_px__size, f_apply_identity, f_promise__font, f_o_identity__fetched, f_el_svg__logo,
+} from './visual_identity.module.js';
+import { f_o_logo_shader, N_SEC__DRAW, N_SEC__FOCUS } from './logo_shader.module.js';
+import { f_o_logo__from_dxf, f_o_logo__from_svg } from './logo_import.module.js';
+import { f_o_loading_screen } from '../loading_screen.module.js';
+
+let f_el_by_id = function(s_id){ return document.getElementById(s_id); };
+let f_el = function(s_tag, o_attribute = {}, ...a_v_child){
+    let el = document.createElement(s_tag);
+    for(let [s_name, v] of Object.entries(o_attribute)) el.setAttribute(s_name, v);
+    el.append(...a_v_child);
+    return el;
+};
+
+let el_editor = f_el_by_id('editor');
+let el_stage = f_el_by_id('stage');
+let el_sheet = f_el_by_id('sheet');
+let o_identity = null;
+// the state saved last, as JSON: the page has unsaved changes when it differs
+let s_json__saved = '';
+
+let A_O_WEIGHT = [[300, 'Light'], [400, 'Regular'], [500, 'Medium'], [600, 'Semibold'], [700, 'Bold']];
+for(let el_select of el_editor.querySelectorAll('select[data-path$=".n_weight"]')){
+    el_select.append(...A_O_WEIGHT.map(function([n, s]){ return new Option(n + ' ' + s, n); }));
+}
+f_el_by_id('animation_loading').append(...a_s_name__animation.map(function(s){ return new Option(s); }));
+
+// ---------- reading and writing a value at a path like o_font.o_body.n_px__size ----------
+let f_v_at_path = function(s_path){
+    return s_path.split('.').reduce(function(o, s_key){ return o[s_key]; }, o_identity);
+};
+let f_set_at_path = function(s_path, v){
+    let a_s_key = s_path.split('.');
+    let s_key__last = a_s_key.pop();
+    a_s_key.reduce(function(o, s_key){ return o[s_key]; }, o_identity)[s_key__last] = v;
+};
+
+let f_show_range = function(el_input){
+    el_input.nextElementSibling.value = el_input.dataset.unit ? `${el_input.value} ${el_input.dataset.unit}` : el_input.value;
+};
+
+// ---------- fonts ----------
+// Does the browser really draw this family? Otherwise the text is as wide as in both fallbacks.
+let o_context__measure = document.createElement('canvas').getContext('2d');
+let f_b_font_available = function(s_family, n_weight){
+    let f_n_width = function(s_font){
+        o_context__measure.font = `${n_weight} 40px ${s_font}`;
+        return o_context__measure.measureText('Hamburgefonstiv 0123').width;
+    };
+    return ['monospace', 'serif'].some(function(s_fallback){ return f_n_width(`"${s_family}", ${s_fallback}`) !== f_n_width(s_fallback); });
+};
+
+let n_id__timeout_font = 0;
+let f_check_font = async function(){
+    for(let s_key of ['o_heading', 'o_body', 'o_mono']){
+        let { s_family, n_weight } = o_identity.o_font[s_key];
+        await f_promise__font(s_family);
+        await document.fonts.load(`${n_weight} 16px "${s_family}"`).catch(function(){});
+        // typed on meanwhile
+        if(o_identity.o_font[s_key].s_family !== s_family) continue;
+        let b_found = f_b_font_available(s_family, n_weight);
+        let el_status = el_editor.querySelector(`[data-status-font=${s_key}]`);
+        el_status.textContent = b_found ? 'Font loaded' : 'Not found, a fallback font is shown';
+        el_status.classList.toggle('warn', !b_found);
+    }
+};
+
+// ---------- showing ----------
+// a colour row: picker and HEX field that both write to s_path
+let f_a_el__color = function(s_path, s_label){
+    return [
+        f_el('input', { type: 'color', 'data-path': s_path, 'aria-label': s_label + ', pick' }),
+        f_el('input', { 'data-path-hex': s_path, maxlength: 7, spellcheck: 'false', 'aria-label': s_label + ', HEX' }),
+    ];
+};
+
+// builds the rows of palette, roles and function colours anew: after loading,
+// discarding, adding or removing a colour
+let f_render = function(){
+    f_el_by_id('color_list').replaceChildren(...o_identity.a_o_color.map(function(o_color, n_idx){
+        let [el_picker, el_hex] = f_a_el__color(`a_o_color.${n_idx}.s_hex`, 'Colour');
+        return f_el('div', { class: 'color' },
+            el_picker,
+            f_el('input', { 'data-name': n_idx, value: o_color.s_name, 'aria-label': 'Name of the colour' }),
+            el_hex,
+            f_el('button', { 'data-remove': n_idx, title: 'Remove colour', 'aria-label': 'Remove colour', ...(o_identity.a_o_color.length < 2 && { disabled: '' }) }, '×'));
+    }));
+    f_el_by_id('role_list').replaceChildren(...a_o_role.map(function(o_role){
+        return f_el('div', { class: 'role' },
+            f_el('span', {}, o_role.s_label),
+            f_el('i', { 'data-swatch': o_role.s_key }),
+            f_el('select', { 'data-path': `o_ui.o_role.${o_role.s_key}.s_name__color`, 'aria-label': `${o_role.s_label}, colour` },
+                ...o_identity.a_o_color.map(function(o_color){ return new Option(o_color.s_name); })),
+            f_el('input', { type: 'number', 'data-path': `o_ui.o_role.${o_role.s_key}.n_tint`, min: 0, max: 100, step: 5,
+                title: 'Share of the colour in percent, the rest is white', 'aria-label': `${o_role.s_label}, share in percent` }));
+    }));
+    f_el_by_id('function_list').replaceChildren(...a_o_color__function.map(function(o_color){
+        return f_el('div', { class: 'function' }, f_el('span', {}, o_color.s_label), ...f_a_el__color(`o_ui.o_s_hex__function.${o_color.s_key}`, o_color.s_label));
+    }));
+    for(let el_input of el_editor.querySelectorAll('[data-path], [data-path-hex]')){
+        el_input.value = f_v_at_path(el_input.dataset.path || el_input.dataset.pathHex);
+        if(el_input.type === 'range') f_show_range(el_input);
+    }
+    f_paint();
+    f_check_font();
+};
+
+// carries the state over to the sheets; runs on every input
+let f_paint = function(){
+    f_apply_identity(o_identity, el_stage);
+    let o_s_hex = f_o_s_hex__role(o_identity);
+    for(let o_role of a_o_role) el_editor.querySelector(`[data-swatch=${o_role.s_key}]`).style.background = o_s_hex[o_role.s_key];
+
+    f_el_by_id('b_name').textContent = o_identity.s_name;
+    f_el_by_id('b_swatch_list').replaceChildren(...o_identity.a_o_color.map(function(o_color){
+        return f_el('figure', { class: 'swatch' },
+            f_el('div', { style: 'background:' + o_color.s_hex }),
+            f_el('figcaption', {}, f_el('b', {}, o_color.s_name), f_el('span', {}, o_color.s_hex), f_el('span', {}, 'RGB ' + f_a_n_rgb(o_color.s_hex).join(' '))));
+    }));
+    f_el_by_id('b_role_list').replaceChildren(...a_o_role.map(function(o_role){
+        let { s_name__color, n_tint } = o_identity.o_ui.o_role[o_role.s_key];
+        return f_el('tr', {},
+            f_el('td', {}, o_role.s_label),
+            f_el('td', {}, f_el('i', { style: 'background:' + o_s_hex[o_role.s_key] }), n_tint < 100 ? `${s_name__color} ${n_tint} %` : s_name__color),
+            f_el('td', {}, o_s_hex[o_role.s_key]));
+    }));
+    f_el_by_id('b_function_list').replaceChildren(...a_o_color__function.map(function(o_color){
+        let s_hex = o_identity.o_ui.o_s_hex__function[o_color.s_key];
+        return f_el('figure', { class: 'swatch' },
+            f_el('div', { style: 'background:' + s_hex }),
+            f_el('figcaption', {}, f_el('b', {}, o_color.s_label), f_el('span', {}, s_hex)));
+    }));
+    let o_n_px = f_o_n_px__size(o_identity);
+    for(let el_meta of el_sheet.querySelectorAll('[data-meta]')){
+        let s_key = el_meta.dataset.meta;
+        let o_font = o_identity.o_font[s_key === 'mono' ? 'o_mono' : s_key[0] === 'h' ? 'o_heading' : 'o_body'];
+        el_meta.textContent = `${o_font.s_family} ${o_font.n_weight}` + (s_key === 'mono' ? '' : ` · ${o_n_px[s_key]} px`);
+    }
+    f_el_by_id('contrast').replaceChildren(...a_o_pair__contrast.map(function(o_pair){
+        let n_contrast = f_n_contrast(o_s_hex[o_pair.s_key__foreground], o_s_hex[o_pair.s_key__background]);
+        return f_el('li', n_contrast < 4.5 ? { class: 'low' } : {}, f_el('span', {}, o_pair.s_label),
+            n_contrast < 4.5 ? `${n_contrast.toFixed(1)} too low` : n_contrast.toFixed(1));
+    }));
+    for(let o of a_o_shader) o.o_shader.f_set_option(o_identity.o_shader);
+    o_loading_screen?.o_shader?.f_set_option({ ...o_identity.o_shader, n_nor__size: .26 });
+
+    let b_dirty = JSON.stringify(o_identity) !== s_json__saved;
+    f_el_by_id('status').textContent = b_dirty ? 'Unsaved changes' : 'Saved';
+    f_el_by_id('discard').disabled = !b_dirty;
+};
+
+// ---------- input ----------
+let f_b_hex = function(s){ return /^#[0-9A-F]{6}$/.test(s); };
+
+el_editor.addEventListener('input', function(o_evt){
+    let el_input = o_evt.target;
+    let { path: s_path, pathHex: s_path__hex } = el_input.dataset;
+    if(s_path__hex){
+        // HEX typed by hand: taken over only once it is complete
+        let s_hex = el_input.value.trim().replace(/^#?/, '#').toUpperCase();
+        let b_valid = f_b_hex(s_hex);
+        el_input.setAttribute('aria-invalid', !b_valid);
+        if(!b_valid) return;
+        f_set_at_path(s_path__hex, s_hex);
+        el_editor.querySelector(`input[type=color][data-path="${s_path__hex}"]`).value = s_hex;
+    } else if(s_path){
+        let b_number = el_input.type === 'number' || el_input.type === 'range' || 'num' in el_input.dataset;
+        let v = b_number ? parseFloat(el_input.value) : el_input.value;
+        if(b_number && Number.isNaN(v)) return;
+        if(el_input.type === 'number') v = Math.min(el_input.max, Math.max(el_input.min, v));
+        if(el_input.type === 'range') f_show_range(el_input);
+        if(el_input.type === 'color'){
+            v = v.toUpperCase();
+            let el_hex = el_editor.querySelector(`[data-path-hex="${s_path}"]`);
+            el_hex.value = v;
+            el_hex.setAttribute('aria-invalid', false);
+        }
+        f_set_at_path(s_path, v);
+        if(s_path.startsWith('o_font.')){
+            clearTimeout(n_id__timeout_font);
+            n_id__timeout_font = setTimeout(f_check_font, 400);
+        }
+        if(s_path === 'o_shader.s_name__animation__loading') f_show_loading_screen();
+    } else return;
+    f_paint();
+});
+
+el_editor.addEventListener('change', function(o_evt){
+    let el_input = o_evt.target;
+    if(el_input.dataset.pathHex){
+        // an unfinished HEX goes back when the field is left
+        el_input.value = f_v_at_path(el_input.dataset.pathHex);
+        el_input.setAttribute('aria-invalid', false);
+    }
+    // an empty or too large share as well
+    if(el_input.type === 'number') el_input.value = f_v_at_path(el_input.dataset.path);
+    if(el_input.dataset.name === undefined) return;
+    // renaming a colour: the roles point to it by its name, so it has to stay unique
+    let o_color = o_identity.a_o_color[el_input.dataset.name];
+    let s_name = el_input.value.trim();
+    if(!s_name || o_identity.a_o_color.some(function(o){ return o !== o_color && o.s_name === s_name; })){
+        el_input.value = o_color.s_name;
+        return;
+    }
+    for(let o_role of Object.values(o_identity.o_ui.o_role)) if(o_role.s_name__color === o_color.s_name) o_role.s_name__color = s_name;
+    for(let el_option of f_el_by_id('role_list').querySelectorAll('option')){
+        if(el_option.value === o_color.s_name) el_option.value = el_option.textContent = s_name;
+    }
+    o_color.s_name = el_input.value = s_name;
+    f_paint();
+});
+
+el_editor.addEventListener('click', function(o_evt){
+    let s_idx__remove = o_evt.target.dataset.remove;
+    if(o_evt.target.id === 'add'){
+        let s_name = 'New colour';
+        let n_cnt = 2;
+        while(o_identity.a_o_color.some(function(o){ return o.s_name === s_name; })) s_name = 'New colour ' + n_cnt++;
+        o_identity.a_o_color.push({ s_name, s_hex: '#808080' });
+        f_render();
+        let el_name = f_el_by_id('color_list').lastChild.children[1];
+        el_name.focus();
+        el_name.select();
+    } else if(s_idx__remove !== undefined){
+        let [o_color__gone] = o_identity.a_o_color.splice(s_idx__remove, 1);
+        for(let o_role of Object.values(o_identity.o_ui.o_role)){
+            if(o_role.s_name__color === o_color__gone.s_name) o_role.s_name__color = o_identity.a_o_color[0].s_name;
+        }
+        f_render();
+    }
+});
+
+el_sheet.addEventListener('click', function(o_evt){
+    if(o_evt.target.tagName === 'A') o_evt.preventDefault();
+});
+
+// ---------- logo ----------
+let o_s_text__animation = {
+    isoline: 'Endless. Isolines travel outwards from the logo.',
+    focus: `Once, ${N_SEC__FOCUS} s. The logo comes into focus, the isolines contract and fade.`,
+    draw: `Once, ${N_SEC__DRAW} s. The strokes grow from their start, then it goes on like isoline.`,
+};
+// a one-time animation stands still this long before it begins again
+let N_MS__REPEAT = 6000;
+let S_RESTART = 'Start the server again (deno task visual_identity) and reload the page.';
+// the running animations of the sheet logo, built once that sheet is open the first time
+let a_o_shader = [];
+let b_logo_built = false;
+
+setInterval(function(){
+    for(let o of a_o_shader) if(o.s_name__animation !== 'isoline') o.o_shader.f_restart();
+}, N_MS__REPEAT);
+
+// empties the sheet logo; it is built anew when it is opened next
+let f_clear_logo = function(...a_el){
+    for(let o of a_o_shader) o.o_shader.f_stop();
+    a_o_shader = [];
+    b_logo_built = false;
+    f_el_by_id('b_logo_list').replaceChildren(...a_el);
+};
+
+// builds the sheet logo when it is opened the first time, afterwards the animations start again on every opening
+let f_show_logo = async function(){
+    if(b_logo_built){
+        for(let o of a_o_shader) o.o_shader.f_restart();
+        return;
+    }
+    b_logo_built = true;
+    try {
+        for(let o_logo of a_o_logo){
+            let el_svg = await f_el_svg__logo(o_logo.s_name_file);
+            let a_el__size = [16, 24, 32, 48, 96].map(function(n_px){
+                let el_svg__small = el_svg.cloneNode(true);
+                el_svg__small.setAttribute('width', n_px);
+                el_svg__small.setAttribute('height', n_px);
+                return f_el('figure', {}, el_svg__small, f_el('figcaption', {}, `${n_px} px`));
+            });
+            let el_column = f_el('div', { class: 'logo' },
+                f_el('header', {}, f_el('h2', { class: 't-h2' }, o_logo.s_name), f_el('p', { class: 'muted' }, `${o_logo.s_text}: ${el_svg.querySelector('title')?.textContent ?? ''}`)),
+                f_el('div', { class: 'mark' }, el_svg),
+                f_el('div', { class: 'sizes' }, ...a_el__size),
+                f_el('code', {}, 'webserved_dir/visual_identity/logo/' + o_logo.s_name_file),
+                f_el('h3', { class: 't-h3' }, 'Shader animation'));
+            f_el_by_id('b_logo_list').append(el_column);
+            for(let s_name__animation of ['isoline', 'focus', 'draw']){
+                let el_canvas = f_el('canvas', { title: 'Full screen' });
+                el_column.append(f_el('figure', { class: 'animation' }, el_canvas, f_el('figcaption', {}, f_el('b', {}, s_name__animation), o_s_text__animation[s_name__animation])));
+                // reads colour and size from the canvas, so it has to stand in the sheet
+                let o_shader = f_o_logo_shader(el_canvas, el_svg, s_name__animation, o_identity.o_shader);
+                if(!o_shader){
+                    el_canvas.replaceWith(f_el('p', { class: 'muted' }, 'This browser has no WebGL 2.'));
+                    continue;
+                }
+                a_o_shader.push({ s_name__animation, o_shader });
+                el_canvas.onclick = function(){
+                    if(document.fullscreenElement) document.exitFullscreen();
+                    else el_canvas.requestFullscreen();
+                    o_shader.f_restart();
+                };
+            }
+            el_column.style.gridRow = 'span ' + el_column.children.length;
+        }
+    } catch {
+        f_clear_logo(f_el('p', { class: 'muted' }, `Logos not loaded. ${S_RESTART}`));
+    }
+};
+
+// ---------- replacing a logo ----------
+// The chosen file becomes a logo here in the browser (logo_import.module.js). The server replaces
+// the file at once, apart from save and discard, and puts the version before into logo/archive.
+f_el_by_id('logo_file_list').replaceChildren(...a_o_logo.map(function(o_logo, n_idx){
+    return f_el('div', { class: 'field' }, f_el('span', {}, o_logo.s_name), f_el('button', { 'data-logo': n_idx }, 'DXF or SVG …'));
+}));
+
+let f_logo_status = function(s_text, b_warn = false){
+    f_el_by_id('logo_status').textContent = s_text;
+    f_el_by_id('logo_status').classList.toggle('warn', b_warn);
+};
+
+f_el_by_id('logo_file_list').onclick = function(o_evt){
+    if(o_evt.target.dataset.logo === undefined) return;
+    f_el_by_id('logo_file').dataset.logo = o_evt.target.dataset.logo;
+    f_el_by_id('logo_file').click();
+};
+
+f_el_by_id('logo_file').onchange = async function(o_evt){
+    let el_input = o_evt.target;
+    let [o_file] = el_input.files;
+    let o_logo = a_o_logo[el_input.dataset.logo];
+    // the same file can be chosen again right away
+    el_input.value = '';
+    if(!o_file) return;
+    try {
+        // the title of the logo stays, unless the new SVG file brings its own
+        let el_svg__current = await f_el_svg__logo(o_logo.s_name_file);
+        let s_title = el_svg__current.querySelector('title')?.textContent ?? o_logo.s_name;
+        let f_o_logo = /\.dxf$/i.test(o_file.name) ? f_o_logo__from_dxf : f_o_logo__from_svg;
+        let { s_svg, o_n_cnt__skipped } = f_o_logo(await o_file.text(), s_title, `From ${o_file.name}, ${new Date().toLocaleDateString('de-CH')}`);
+        let o_response = await fetch(s_url__logo + o_logo.s_name_file, { method: 'PUT', body: s_svg });
+        if(!o_response.ok) throw new Error(S_RESTART);
+        let s_skipped = Object.entries(o_n_cnt__skipped).map(function([s_type, n_cnt]){ return `${n_cnt} × ${s_type}`; }).join(', ');
+        f_logo_status(`${o_logo.s_name} replaced from ${o_file.name}. ${s_skipped ? `Not taken over: ${s_skipped}.` : 'The version before lies in logo/archive.'}`, !!s_skipped);
+        f_clear_logo();
+        if(location.hash === '#logo') f_show_logo();
+        else location.hash = '#logo';
+    } catch (o_error) {
+        f_logo_status(`${o_logo.s_name} not replaced. ${o_error.message}`, true);
+    }
+};
+
+// ---------- loading screen ----------
+let o_loading_screen = null;
+let f_show_loading_screen = async function(){
+    o_loading_screen?.o_shader?.f_stop();
+    let el_frame = f_el_by_id('loading_frame');
+    let el_screen = f_el('div');
+    el_frame.replaceChildren(f_el('div', { class: 'loading-window' }, el_screen));
+    o_loading_screen = f_o_loading_screen(el_screen, o_identity, await f_el_svg__logo('micromatic.svg'));
+    el_screen.classList.add('loading-screen--shown');
+};
+// the window of 1920 × 1080 px fills the frame
+new ResizeObserver(function([o_entry]){
+    o_entry.target.style.setProperty('--n-scl', o_entry.contentRect.width / 1920);
+}).observe(f_el_by_id('loading_frame'));
+f_el_by_id('loading_replay').onclick = f_show_loading_screen;
+f_el_by_id('loading_fullscreen').onclick = function(){
+    f_el_by_id('loading_frame').requestFullscreen();
+    f_show_loading_screen();
+};
+
+// ---------- tabs ----------
+// the anchor in the address chooses the sheet; without one it is the first
+let a_el__sheet = [...el_stage.children];
+let f_show_sheet = function(){
+    let el_shown = a_el__sheet.find(function(el){ return '#' + el.id === location.hash; }) ?? el_sheet;
+    for(let el of a_el__sheet) el.hidden = el !== el_shown;
+    for(let el_link of document.querySelectorAll('.tabs a')){
+        if(el_link.hash === '#' + el_shown.id) el_link.setAttribute('aria-current', 'page');
+        else el_link.removeAttribute('aria-current');
+    }
+    el_stage.scrollTop = 0;
+    if(el_shown.id === 'logo') f_show_logo();
+    if(el_shown.id === 'loading') f_show_loading_screen();
+    else {
+        o_loading_screen?.o_shader?.f_stop();
+        o_loading_screen = null;
+    }
+};
+
+// ---------- loading and saving ----------
+let f_save = async function(){
+    let s_json = JSON.stringify(o_identity);
+    try {
+        let o_response = await fetch(s_url__visual_identity, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: s_json });
+        if(!o_response.ok) throw new Error(o_response.status);
+        s_json__saved = s_json;
+        f_paint();
+    } catch {
+        f_el_by_id('status').textContent = 'Not saved. Is deno task visual_identity running, and is this page open from it?';
+    }
+};
+
+f_el_by_id('save').onclick = f_save;
+f_el_by_id('discard').onclick = function(){
+    o_identity = JSON.parse(s_json__saved);
+    f_render();
+    if(location.hash === '#loading') f_show_loading_screen();
+};
+addEventListener('keydown', function(o_evt){
+    if((o_evt.ctrlKey || o_evt.metaKey) && o_evt.key === 's'){
+        o_evt.preventDefault();
+        // an open input first
+        document.activeElement.blur();
+        f_save();
+    }
+});
+addEventListener('beforeunload', function(o_evt){
+    if(o_identity && JSON.stringify(o_identity) !== s_json__saved) o_evt.preventDefault();
+});
+
+try {
+    o_identity = await f_o_identity__fetched();
+    s_json__saved = JSON.stringify(o_identity);
+    f_render();
+    addEventListener('hashchange', f_show_sheet);
+    f_show_sheet();
+} catch {
+    f_el_by_id('status').textContent = `visual_identity.json not read. ${S_RESTART}`;
+}
+</script>
+</body>
+</html>

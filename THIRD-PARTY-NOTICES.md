@@ -31,6 +31,16 @@ mosaic use case.
 
 Deno itself (the runtime, not distributed here) is MIT licensed.
 
+## Fonts
+
+Loaded by the browser from Google Fonts while the app runs, as the visual
+identity names them (`webserved_dir/visual_identity/visual_identity.json`);
+not distributed with this repository.
+
+| component | use | licence |
+| --- | --- | --- |
+| [IBM Plex Sans, IBM Plex Mono](https://github.com/IBM/plex) | text, numbers and readouts of the app | SIL Open Font License 1.1 |
+
 ## Python
 
 Installed into `./venv` by `deno task install`.

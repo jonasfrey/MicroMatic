@@ -134,6 +134,10 @@ let s_test = `
     import { f_install_tooltips } from './tooltips.module.js';
     import { o_state, o_saved, a_o_move, o_esp } from './index.js';
     import { o_ml } from './o_ml.module.js';
+    import { f_o_identity__fetched, f_o_s_css__from_identity } from './visual_identity/visual_identity.module.js';
+    // the colours and corners of the visual identity, as the loading screen sets them in the app (the fonts are left out)
+    let o_s_css = f_o_s_css__from_identity(await f_o_identity__fetched());
+    for(let s_name in o_s_css) document.documentElement.style.setProperty(s_name, o_s_css[s_name]);
     document.documentElement.style.setProperty('--topbar-h', '54px');
     let a_s_error = [];
     let o_app = createApp({ components: { ml: o_component__ml_training, zoom_live: o_component__zoom_live }, template: '<ml /><zoom_live />' });

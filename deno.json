@@ -7,6 +7,8 @@
         "server": "deno run -A webserver_denojs.js",
         "launch": "deno run -A launcher/launcher_denojs.js",
         "flash": "deno run -A startup.js",
-        "test_ml": "deno test -A tests/ml_bbox_test.js tests/smart_selector_test.js tests/view_hold_test.js tests/ml_training_browser_test.js"
+        "test_ml": "deno test -A tests/ml_bbox_test.js tests/smart_selector_test.js tests/view_hold_test.js tests/ml_training_browser_test.js",
+        "visual_identity": "deno run --allow-net=127.0.0.1 --allow-read=webserved_dir --allow-write=webserved_dir/visual_identity visual_identity_denojs.js",
+        "test_visual_identity": "deno test -A tests/visual_identity_test.js"
     }
 }

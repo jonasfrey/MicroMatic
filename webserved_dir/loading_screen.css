@@ -1,0 +1,47 @@
+/* The loading screen (loading_screen.module.js). Its own file: the page of the
+   visual identity shows the same screen without the rest of index.css.
+   It lies over everything until the app has started, then fades out. */
+.loading-screen {
+  position: fixed; inset: 0; z-index: 20000;
+  display: grid; place-items: center;
+  background: var(--vi-background, #000);
+  color: var(--vi-primary, #fff);
+  opacity: 0;
+  transition: opacity 450ms ease;
+  cursor: default; user-select: none;
+  /* the words below the logo measure in its size: the window in the app, a frame on the page of the visual identity */
+  container-type: size;
+}
+.loading-screen--shown { opacity: 1; transition-duration: 250ms; }
+.loading-screen--end { opacity: 0; transition-duration: 450ms; pointer-events: none; }
+.loading-screen-mark { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* the lines of the logo are read from it; it is not seen */
+.loading-screen-svg { position: absolute; width: 0; height: 0; overflow: hidden; }
+/* below the logo: --loading-screen-size is the part of the shorter side the logo takes */
+.loading-screen-word {
+  position: absolute; left: 0; right: 0;
+  top: calc(50% + var(--loading-screen-size) * 50cqmin + 3cqmin);
+  text-align: center;
+}
+.loading-screen-word h1 {
+  margin: 0;
+  font-family: var(--vi-font-heading, sans-serif);
+  font-weight: var(--vi-weight-heading, 500);
+  letter-spacing: var(--vi-tracking, 0);
+  /* a word mark, in the size of the screen rather than of the type scale */
+  font-size: 5cqmin;
+  color: var(--vi-text, #fff);
+}
+.loading-screen-word p {
+  margin: .3em 0 0;
+  font-family: var(--vi-font-body, sans-serif);
+  font-size: 1.5cqmin;
+  letter-spacing: .12em; text-transform: uppercase;
+  color: var(--vi-muted, #999);
+}
+.loading-screen-draft {
+  position: absolute; right: 16px; bottom: 12px; margin: 0;
+  font-family: var(--vi-font-mono, monospace);
+  font-size: var(--vi-size-small, .8rem);
+  color: var(--vi-muted, #999);
+}
