@@ -140,7 +140,7 @@ let o_component__toolbar = {
             b_tools: false,
             b_fullscreen: false,
             s_error: '',
-            a_s_pinned: ['capture', 'scan', 'focus', 'zoom', 'mouse', 'setup'],
+            a_s_pinned: ['capture', 'scan', 'focus', 'mouse', 'setup'],
             s_pin_notice: '',
             a_o_tool_group: [
                 { s_label: 'Capture', a_o_tool: [
@@ -152,7 +152,6 @@ let o_component__toolbar = {
                     { s_panel: 'autostitch', s_icon: 'stitch', s_label: 'Auto stitch', s_title: 'Stitch images with feature matching' },
                 ] },
                 { s_label: 'Image', a_o_tool: [
-                    { s_panel: 'zoom', s_icon: 'zoom', s_label: 'Zoom', s_title: 'Digital zoom · Ctrl + drag on the image' },
                     { s_panel: 'camera_setting', s_icon: 'camera', s_label: 'Camera', s_title: 'Camera resolution, frame rate, exposure and white balance · histogram and live image filter' },
                     { s_panel: 'led_setting', s_icon: 'led', s_label: 'LED', s_title: 'LED · red, green, blue and warm/cold white' },
                     { s_panel: 'calibration', s_icon: 'flat', s_label: 'Flat field', s_title: 'Capture the flat-field correction image, switch the correction on or off' },

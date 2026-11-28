@@ -86,6 +86,13 @@ let f_o_video_rect = function (o_rect, n_x, n_y) {
     };
 };
 
+// The box an element is laid out in, in window pixels; null while it is not laid out.
+// A CSS transform on the element, such as the zoom of the live image, leaves this box as it is.
+let f_o_box__layout = function (el) {
+    if (!el || !(el.offsetWidth > 0 && el.offsetHeight > 0)) return null;
+    return { n_x: el.offsetLeft, n_y: el.offsetTop, n_scl_x: el.offsetWidth, n_scl_y: el.offsetHeight };
+};
+
 export { f_set_camera_crop_provider, f_s_camera_crop_key, f_b_camera_crop_valid,
     f_o_camera_geometry, f_b_camera_crop_active, f_el_camera_frame,
-    f_o_camera_geometry_snapshot, f_b_camera_geometry_matches, f_o_video_rect };
+    f_o_camera_geometry_snapshot, f_b_camera_geometry_matches, f_o_video_rect, f_o_box__layout };

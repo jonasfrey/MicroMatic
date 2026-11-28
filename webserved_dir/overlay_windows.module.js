@@ -63,7 +63,7 @@ export function f_install_overlay_windows(o_document = document) {
         f_focus(o_evt);
         const el_header = o_evt.target.closest('.panel-header');
         if (!el_header || el_header.closest('.overlay-panel') !== el_panel
-            || el_panel.classList.contains('panel-zoom') || o_evt.target.closest(s_control)) return;
+            || o_evt.target.closest(s_control)) return;
         const o_rect = el_panel.getBoundingClientRect();
         o_drag = {
             el_panel, el_header, n_id: o_evt.pointerId,

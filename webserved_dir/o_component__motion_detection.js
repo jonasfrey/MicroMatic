@@ -1,4 +1,4 @@
-import { f_o_camera_geometry, f_el_camera_frame } from './camera_frame.module.js';
+import { f_o_camera_geometry, f_el_camera_frame, f_o_box__layout } from './camera_frame.module.js';
 import { o_state, f_save_setting, f_save_setting__debounced } from './index.js';
 import { f_o_motion_config, f_o_motion_detector, f_o_motion_view } from './motion_detection.module.js';
 import { o_component__icon } from './o_component__icon.js';
@@ -155,21 +155,30 @@ let o_component__motion_detection = {
             }
         },
         f_draw: function(el_video, a_o_region) {
-            let o_view = f_o_motion_view(el_video.getBoundingClientRect(), f_o_camera_geometry(el_video).n_scl_x, f_o_camera_geometry(el_video).n_scl_y);
+            let o_geometry = f_o_camera_geometry(el_video);
+            let o_view = f_o_motion_view(el_video.getBoundingClientRect(), o_geometry.n_scl_x, o_geometry.n_scl_y);
+            // a zoomed image is larger than the box of the image layers: the canvas only covers the part on screen
+            let o_box = f_o_box__layout(el_video) || { n_x: 0, n_y: 0, n_scl_x: window.innerWidth, n_scl_y: window.innerHeight };
+            let n_x__clip = Math.max(o_box.n_x, o_view.n_x);
+            let n_y__clip = Math.max(o_box.n_y, o_view.n_y);
+            let n_scl_x__clip = Math.max(1, Math.min(o_box.n_x + o_box.n_scl_x, o_view.n_x + o_view.n_scl_x) - n_x__clip);
+            let n_scl_y__clip = Math.max(1, Math.min(o_box.n_y + o_box.n_scl_y, o_view.n_y + o_view.n_scl_y) - n_y__clip);
             let el = this.$refs.el_overlay;
-            Object.assign(el.style, { left: o_view.n_x + 'px', top: o_view.n_y + 'px',
-                width: o_view.n_scl_x + 'px', height: o_view.n_scl_y + 'px' });
+            Object.assign(el.style, { left: n_x__clip + 'px', top: n_y__clip + 'px',
+                width: n_scl_x__clip + 'px', height: n_scl_y__clip + 'px' });
             let n_dpr = window.devicePixelRatio || 1;
-            let n_x = Math.max(1, Math.round(o_view.n_scl_x * n_dpr));
-            let n_y = Math.max(1, Math.round(o_view.n_scl_y * n_dpr));
+            let n_x = Math.max(1, Math.round(n_scl_x__clip * n_dpr));
+            let n_y = Math.max(1, Math.round(n_scl_y__clip * n_dpr));
             if (el.width !== n_x || el.height !== n_y) { el.width = n_x; el.height = n_y; }
             let o_ctx = el.getContext('2d');
             o_ctx.clearRect(0, 0, el.width, el.height);
             o_ctx.strokeStyle = '#00d4aa';
             o_ctx.lineWidth = 2 * n_dpr;
+            let n_scl_x = o_view.n_scl_x / o_geometry.n_scl_x * n_dpr;
+            let n_scl_y = o_view.n_scl_y / o_geometry.n_scl_y * n_dpr;
             for (let o of a_o_region) {
-                o_ctx.strokeRect(o.n_x / f_o_camera_geometry(el_video).n_scl_x * el.width, o.n_y / f_o_camera_geometry(el_video).n_scl_y * el.height,
-                    o.n_scl_x / f_o_camera_geometry(el_video).n_scl_x * el.width, o.n_scl_y / f_o_camera_geometry(el_video).n_scl_y * el.height);
+                o_ctx.strokeRect((o_view.n_x - n_x__clip) * n_dpr + o.n_x * n_scl_x, (o_view.n_y - n_y__clip) * n_dpr + o.n_y * n_scl_y,
+                    o.n_scl_x * n_scl_x, o.n_scl_y * n_scl_y);
             }
         },
     },

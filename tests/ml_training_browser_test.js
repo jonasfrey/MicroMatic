@@ -1,7 +1,8 @@
 // The ML Training window and its part of the top bar in a real browser against
 // a real data server: the smart selector on its own, login and slide in the top
 // bar, dataset, classes and their order, boxes drawn on the live image with the
-// mouse, the edit mode of a box, the held field of view, capture, focus points,
+// mouse, the edit mode of a box, the zoom of the image under the boxes, the held
+// field of view, capture, focus points,
 // image library, training, the model in its smart selector, prediction on the
 // live image, export, logout.
 // Camera, motors and the local application server are replaced by a small
@@ -31,6 +32,7 @@ let s_index = `
         a_o_motor: [{ n_position: 722 }, { n_position: 1740 }, { n_position: 659 }],
         b_connected__esp: true,
         b_streaming__webcam: false,
+        o_zoom__live: { n_scl: 1, n_x_nor__center: 0.5, n_y_nor__center: 0.5 },
         s_id__webcam_device: 'test',
         a_o_device__webcam: [{ deviceId: 'test', label: 'HY-500B (0ac8:3420)' }],
         o_camera: { n_time__exposure: 157, a_o_control: [{ s_name: 'gain', n_val: 20 }] },
@@ -126,6 +128,7 @@ let s_page = `<!doctype html><meta charset="utf-8"><title>ML Training test</titl
 let s_test = `
     import { createApp, nextTick, reactive } from './lib/vue.esm-browser.js';
     import { o_component__ml_training } from './o_component__ml_training.js';
+    import { o_component__zoom_live } from './o_component__zoom_live.js';
     import { o_component__smart_selector } from './o_component__smart_selector.js';
     import { f_install_control_catalog } from './control_catalog.module.js';
     import { f_install_tooltips } from './tooltips.module.js';
@@ -133,7 +136,7 @@ let s_test = `
     import { o_ml } from './o_ml.module.js';
     document.documentElement.style.setProperty('--topbar-h', '54px');
     let a_s_error = [];
-    let o_app = createApp({ components: { ml: o_component__ml_training }, template: '<ml />' });
+    let o_app = createApp({ components: { ml: o_component__ml_training, zoom_live: o_component__zoom_live }, template: '<ml /><zoom_live />' });
     f_install_control_catalog(o_app, { components: { o_component__ml_training }, openPanel() {}, effects: [] });
     o_app.config.warnHandler = s_message => a_s_error.push('warn: ' + s_message);
     o_app.config.errorHandler = o_error => a_s_error.push('error: ' + (o_error.stack || o_error));
@@ -269,6 +272,19 @@ let s_test = `
             let o_rect = document.querySelector('.ml-view').getBoundingClientRect();
             return { n_x: o_rect.left + n_x * o_rect.width, n_y: o_rect.top + n_y * o_rect.height };
         },
+        // left, top, width, height of an element on the screen, rounded
+        f_a_n_rect(s_selector) {
+            let o_rect = document.querySelector(s_selector).getBoundingClientRect();
+            return [o_rect.left, o_rect.top, o_rect.width, o_rect.height].map(n => Math.round(n));
+        },
+        // the same for the camera image inside the video element, which shows it with object-fit: contain
+        f_a_n_rect__camera() {
+            let el_video = document.querySelector('#webcamVideo');
+            let o_rect = el_video.getBoundingClientRect();
+            let n_scl = Math.min(o_rect.width / el_video.videoWidth, o_rect.height / el_video.videoHeight);
+            return [o_rect.left + (o_rect.width - el_video.videoWidth * n_scl) / 2, o_rect.top + (o_rect.height - el_video.videoHeight * n_scl) / 2,
+                el_video.videoWidth * n_scl, el_video.videoHeight * n_scl].map(n => Math.round(n));
+        },
         // screen position of the middle of a button, by its label
         f_o_point__button(s_label) {
             let el = f_el_button(s_label);
@@ -376,6 +392,20 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
                     x: o_from.n_x + (o_to.n_x - o_from.n_x) * n_it / 4, y: o_from.n_y + (o_to.n_y - o_from.n_y) * n_it / 4 });
             }
             await f_send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: o_to.n_x, y: o_to.n_y, button: 'left', clickCount: 1 });
+            await f_v_page('await o_test.f_tick();');
+        };
+        // the wheel over a position on the screen; n_delta < 0 zooms in
+        let f_wheel = async (o_point, n_delta) => {
+            await f_send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: o_point.n_x, y: o_point.n_y });
+            await f_send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: o_point.n_x, y: o_point.n_y, deltaX: 0, deltaY: n_delta });
+            await f_v_page('await o_test.f_tick();');
+        };
+        // a drag with the middle button
+        let f_drag__middle = async (o_from, o_to) => {
+            await f_send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: o_from.n_x, y: o_from.n_y });
+            await f_send('Input.dispatchMouseEvent', { type: 'mousePressed', x: o_from.n_x, y: o_from.n_y, button: 'middle', buttons: 4, clickCount: 1 });
+            await f_send('Input.dispatchMouseEvent', { type: 'mouseMoved', buttons: 4, x: o_to.n_x, y: o_to.n_y });
+            await f_send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: o_to.n_x, y: o_to.n_y, button: 'middle', clickCount: 1 });
             await f_v_page('await o_test.f_tick();');
         };
         // between two points of the image on the stage (normalised 0..1)
@@ -687,6 +717,42 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
         assert.deepEqual(await f_v_page(`let o_tag = o_test.f_el('.ml-bbox-tag').getBoundingClientRect(); let o_point = o_test.f_o_point(0.25, 0.25);
             return [Math.round(o_tag.left - o_point.n_x), Math.round(o_tag.top - o_point.n_y)];`), [3, 3]);
 
+        // ── the wheel zooms the live image at the cursor; the box, the image under it and the overview follow ──
+        let o_point__zoom = await f_v_page(`return o_test.f_o_point(0.5, 0.5);`);
+        await f_wheel(o_point__zoom, -400);
+        let n_scl__zoom = Math.exp(400 * 0.002);
+        f_near(await f_v_page(`return o_test.o_state.o_zoom__live.n_scl;`), n_scl__zoom, 'zoom after the wheel');
+        // the point of the image under the cursor is still under the cursor
+        let o_point__zoomed = await f_v_page(`return o_test.f_o_point(0.5, 0.5);`);
+        assert.ok(Math.abs(o_point__zoomed.n_x - o_point__zoom.n_x) < 0.5 && Math.abs(o_point__zoomed.n_y - o_point__zoom.n_y) < 0.5, JSON.stringify(o_point__zoomed));
+        // the boxes lie on the image the camera layer shows, and nothing of it shows beside the stage
+        let a_n_rect__view = await f_v_page(`return o_test.f_a_n_rect('.ml-view');`);
+        assert.deepEqual(a_n_rect__view.slice(2), [Math.round(1128 * n_scl__zoom), Math.round(846 * n_scl__zoom)]);
+        assert.deepEqual(await f_v_page(`return o_test.f_a_n_rect__camera();`), a_n_rect__view);
+        assert.match(await f_v_page(`return getComputedStyle(document.querySelector('#webcamVideo')).clipPath;`), /^inset\(/);
+        // the overview stands in the bottom right corner of the image, clear of the docked window
+        assert.deepEqual(await f_v_page(`let o = o_test.f_el('.zoom-live-minimap').getBoundingClientRect(); return [1296 - o.right, 900 - o.bottom, o_test.f_el('.zoom-live-readout').textContent];`), [16, 16, '2.2×']);
+        // the left button still draws: a box drawn while zoomed lies where it was drawn on the image
+        await f_drag(0.55, 0.55, 0.6, 0.62);
+        assert.deepEqual(await f_v_page(`return [o_test.o_ml.a_o_bbox.length, o_test.o_state.o_zoom__live.n_scl > 2];`), [2, true]);
+        let o_bbox__zoomed = await f_v_page(`return { ...o_test.o_ml.a_o_bbox[1] };`);
+        f_near(o_bbox__zoomed.n_trn_x_center_nor, 0.575, 'box drawn while zoomed: centre x');
+        f_near(o_bbox__zoomed.n_trn_y_center_nor, 0.585, 'box drawn while zoomed: centre y');
+        f_near(o_bbox__zoomed.n_scl_x_nor, 0.05, 'box drawn while zoomed: width');
+        f_near(o_bbox__zoomed.n_scl_y_nor, 0.07, 'box drawn while zoomed: height');
+        await f_screenshot('2-zoom');
+        await f_click__mouse('Delete box 2');
+        assert.deepEqual(await f_v_page(`return [o_test.o_ml.a_o_bbox.length, o_test.f_s_status()];`), [1, '1 box · x · y locked']);
+        // the middle button pans, also over the stage that owns the left button
+        await f_drag__middle({ n_x: 700, n_y: 500 }, { n_x: 600, n_y: 450 });
+        let a_n_rect__panned = await f_v_page(`return o_test.f_a_n_rect('.ml-view');`);
+        assert.deepEqual([a_n_rect__panned[0] - a_n_rect__view[0], a_n_rect__panned[1] - a_n_rect__view[1]], [-100, -50]);
+        assert.deepEqual(await f_v_page(`return o_test.f_a_n_rect__camera();`), a_n_rect__panned);
+        // "whole image" in the overview shows everything again
+        await f_v_page(`await o_test.f_click('Whole image');`);
+        assert.deepEqual(await f_v_page(`return [o_test.f_a_n_rect('.ml-view'), o_test.f_a_n_rect__camera(), !!o_test.f_el('.zoom-live-minimap'), document.querySelector('#webcamVideo').style.transform];`),
+            [[84, 54, 1128, 846], [84, 54, 1128, 846], false, '']);
+
         // ── whoever moves X or Y now is asked first; Z stays free ──
         assert.match(await f_v_page(`return await o_test.f_s_move(0, 100);`), /locked/);
         assert.deepEqual(await f_v_page(`await o_test.f_tick(); return [o_test.f_el('.ml-ask p').textContent.trim(), document.activeElement.getAttribute('aria-label')];`),
@@ -941,6 +1007,14 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
         assert.ok((await f_v_page(`return o_test.f_el_button('capture').dataset.tooltip;`)).includes('A stored image is shown'));
         assert.match(await f_v_page(`return await o_test.f_s_move(0, 100);`), /locked/);
         await f_v_page(`await o_test.f_tick(); await o_test.f_click('stay');`);
+        // a stored image is zoomed like the live image: the image and its boxes follow the wheel, the overview shows it
+        await f_wheel(await f_v_page(`return o_test.f_o_point(0.5, 0.5);`), -400);
+        assert.deepEqual(await f_v_page(`return [o_test.f_a_n_rect('.ml-still'), o_test.f_el('.zoom-live-minimap-canvas').style.width, o_test.f_el('.zoom-live-minimap-canvas').style.height];`),
+            [[Math.round(648 - 564 * n_scl__zoom), Math.round(477 - 423 * n_scl__zoom), Math.round(1128 * n_scl__zoom), Math.round(846 * n_scl__zoom)], '200px', '150px']);
+        assert.deepEqual(await f_v_page(`return o_test.f_a_n_rect('.ml-view');`), await f_v_page(`return o_test.f_a_n_rect('.ml-still');`));
+        await f_screenshot('6-zoom-stored-image');
+        await f_v_page(`await o_test.f_click('Whole image');`);
+        assert.deepEqual(await f_v_page(`return o_test.f_a_n_rect('.ml-still');`), [84, 54, 1128, 846]);
         // the boxes of a stored image are saved as they change
         await f_click__mouse('Edit box 1');
         await f_drag(0.45, 0.6, 0.35, 0.5);
@@ -948,8 +1022,11 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
         a_o_image = await f_a_o_image();
         f_near(a_o_image[0].a_o_bbox[0].n_trn_x_center_nor, 0.35, 'stored image: moved centre x');
         f_near(a_o_image[0].a_o_bbox[0].n_trn_y_center_nor, 0.425, 'stored image: moved centre y');
-        // "live": the boxes of the live image are back
+        // "live": the boxes of the live image are back, and the live image is shown whole
+        await f_wheel(await f_v_page(`return o_test.f_o_point(0.5, 0.5);`), -400);
+        assert.equal(await f_v_page(`return o_test.o_state.o_zoom__live.n_scl > 2;`), true);
         await f_v_page(`await o_test.f_click('live'); await o_test.f_wait(() => !o_test.o_ml.b_still, 'live again');`);
+        assert.deepEqual(await f_v_page(`return [o_test.o_state.o_zoom__live.n_scl, o_test.f_a_n_rect('.ml-view')];`), [1, [84, 54, 1128, 846]]);
         assert.deepEqual(await f_v_page(`return [o_test.f_a_s_box(), !!o_test.f_el('.ml-stage--live'), o_test.f_s_status()];`), [['1ceratium'], true, '1 box · x · y locked']);
         await f_v_page(`await o_test.f_click('capture'); await o_test.f_wait(() => o_test.o_ml.a_o_image.length === 5 && o_test.o_ml.s_activity === '', 'fifth image');`);
         assert.equal((await f_a_o_image())[4].a_o_bbox.length, 1);

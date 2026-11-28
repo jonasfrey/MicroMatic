@@ -11,6 +11,7 @@ import {
     f_o_recording_preflight,
     f_n_sz__estimate,
     f_o_position__current,
+    f_o_roi__recording,
 } from './o_recording.module.js';
 import { o_component__icon } from './o_component__icon.js';
 
@@ -153,11 +154,11 @@ let o_component__record = {
                             <label>Settle (ms)</label>
                             <input type="number" min="0" step="50" v-model.number="o_config.n_ms__settle" @change="f_on_change">
                         </div>
-                        <label class="record-check cockpit-span" data-tooltip="Crop to the zoom region&#10;Save only the region picked with the Zoom tool.">
+                        <label class="record-check cockpit-span" data-tooltip="Crop to the zoomed view&#10;Save only the part of the live image you are zoomed into (mouse wheel on the image). The crop is fixed when the recording starts.">
                             <input type="checkbox" v-model="o_config.b_roi" @change="f_on_change">
-                            crop to the zoom region
-                            <span class="record-dim" v-if="o_state.o_zoom.n_scl_x__roi">
-                                ({{ o_state.o_zoom.n_scl_x__roi }} &times; {{ o_state.o_zoom.n_scl_y__roi }} px)
+                            crop to the zoomed view
+                            <span class="record-dim" v-if="o_roi__zoom">
+                                ({{ o_roi__zoom.n_scl_x }} &times; {{ o_roi__zoom.n_scl_y }} px)
                             </span>
                         </label>
                     </div>
@@ -230,6 +231,10 @@ let o_component__record = {
         };
     },
     computed: {
+        // the zoomed part of the live image, which a cropped recording saves
+        o_roi__zoom: function() {
+            return o_state.b_streaming__webcam ? f_o_roi__recording() : null;
+        },
         // sessions that can be continued: "running" is what a browser reload
         // leaves behind, "interrupted" is what a server restart leaves behind
         a_o_resumable: function() {
@@ -266,9 +271,10 @@ let o_component__record = {
             return f_s_duration(this.o_config.n_sec__interval * this.o_config.n_its__frame);
         },
         n_sz__est__byte: function() {
-            let n_scl_x = this.o_state.o_zoom.n_scl_x__roi;
-            let n_scl_y = this.o_state.o_zoom.n_scl_y__roi;
-            if(!(this.o_config.b_roi && n_scl_x > 0)){
+            let o_roi = this.o_config.b_roi ? this.o_roi__zoom : null;
+            let n_scl_x = o_roi ? o_roi.n_scl_x : 0;
+            let n_scl_y = o_roi ? o_roi.n_scl_y : 0;
+            if(!o_roi){
                 let el_video = document.getElementById('webcamVideo');
                 n_scl_x = el_video ? f_o_camera_geometry(el_video).n_scl_x : 1920;
                 n_scl_y = el_video ? f_o_camera_geometry(el_video).n_scl_y : 1080;

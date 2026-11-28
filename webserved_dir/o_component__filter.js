@@ -572,7 +572,9 @@ let o_component__filter = {
             o_gl.uniform1f(o_uniform.u_checkerboard, o_filter.s_exposure__pattern === 'checkerboard' ? 1 : 0);
             let rect = el_canvas.getBoundingClientRect();
             let scale = Math.min(rect.width / el_canvas.width, rect.height / el_canvas.height) || 1;
-            o_gl.uniform1f(o_uniform.u_pattern_size, 8 / scale);
+            // 8 screen px, but never below 4 camera px: a zoomed live image would
+            // otherwise get stripes thinner than one camera pixel
+            o_gl.uniform1f(o_uniform.u_pattern_size, Math.max(4, 8 / scale));
             o_gl.uniform2f(o_uniform.u_texel, 1 / el_canvas.width, 1 / el_canvas.height);
             o_gl.uniform1i(o_uniform.u_kernel, f_n_kernel(o_filter.s_kernel));
             o_gl.uniform1f(o_uniform.u_edge_gain, o_filter.n_edge_gain);

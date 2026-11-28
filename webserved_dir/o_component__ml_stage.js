@@ -2,6 +2,7 @@ import { o_state } from './index.js';
 import { o_component__icon } from './o_component__icon.js';
 import { o_ml, f_o_class, f_o_dataset__current, f_bbox_changed } from './o_ml.module.js';
 import { f_o_camera_geometry, f_o_video_rect } from './camera_frame.module.js';
+import { f_o_rect__zoomed } from './zoom_live.module.js';
 import {
     f_n_clamp,
     f_o_bbox__from_corner,
@@ -32,6 +33,10 @@ import {
 // its key and name next to them: what the next box will be.
 // The label of a box is see-through writing while the box is left alone, so it
 // hides nothing of the image; under the pointer and in edit mode it is solid.
+//
+// The zoom of the live image (o_component__zoom_live.js) moves the image inside
+// the stage: the boxes and a stored image follow it. The left button stays with
+// the boxes, the wheel zooms and the middle button pans.
 
 // how close to a corner a press still grabs the corner, in screen pixels
 let N_PX__HANDLE = 9;
@@ -44,8 +49,8 @@ let o_component__ml_stage = {
         <teleport to="body">
             <div ref="el_stage" class="ml-stage" :class="{ 'ml-stage--live': !o_ml.b_still }" v-if="b_stage"
                 @pointerdown="f_on_down" @pointermove="f_on_hover" @pointerleave="f_on_leave" @contextmenu.prevent>
-                <img class="ml-still" v-if="o_ml.b_still" :src="o_ml.s_url__still" alt="" draggable="false" />
                 <div ref="el_view" class="ml-view" :class="'ml-view--' + s_cursor" :style="o_style__view" role="group" aria-label="Image with bounding boxes">
+                    <img class="ml-still" v-if="o_ml.b_still" :src="o_ml.s_url__still" alt="" draggable="false" />
                     <svg class="ml-svg" :viewBox="'0 0 ' + n_scl_x + ' ' + n_scl_y" preserveAspectRatio="none" aria-hidden="true">
                         <g v-if="o_ml.b_prediction">
                             <g v-for="(o_prediction, n_idx) in o_ml.a_o_prediction" :key="'prediction' + n_idx" class="ml-prediction" :style="{ color: f_s_color__prediction(o_prediction) }">
@@ -223,7 +228,10 @@ let o_component__ml_stage = {
                 this.n_scl_x__camera = o_geometry.n_scl_x;
                 this.n_scl_y__camera = o_geometry.n_scl_y;
             }
-            let o_rect = f_o_video_rect({ left: 0, top: 0, width: el_stage.clientWidth, height: el_stage.clientHeight }, this.n_scl_x, this.n_scl_y);
+            let o_box = { n_scl_x: el_stage.clientWidth, n_scl_y: el_stage.clientHeight };
+            let o_rect = f_o_video_rect({ left: 0, top: 0, width: o_box.n_scl_x, height: o_box.n_scl_y }, this.n_scl_x, this.n_scl_y);
+            // the stage has the box of the live image layers: zoomed, the image lies where they show it
+            if(o_rect) o_rect = f_o_rect__zoomed(o_state.o_zoom__live, o_box, o_rect);
             let o_rect__old = this.o_rect__view;
             if(o_rect && o_rect__old && ['n_x', 'n_y', 'n_scl_x', 'n_scl_y'].every(function(s){ return o_rect[s] === o_rect__old[s]; })) return;
             this.o_rect__view = o_rect;
@@ -295,6 +303,7 @@ let o_component__ml_stage = {
         },
         // without a drag the cursor shows what a press would do
         f_on_hover: function(o_evt) {
+            this._o_evt__hover = o_evt;
             if(this.o_drag) return;
             this.f_measure();
             let o_point = this.f_o_point(o_evt);
@@ -309,7 +318,13 @@ let o_component__ml_stage = {
             this.o_point__cursor = !b_tag && s_hit === '' && b_inside && !!this.o_class__active && !this.f_b_locked() ? o_point : null;
         },
         f_on_leave: function() {
+            this._o_evt__hover = null;
             if(!this.o_drag) this.o_point__cursor = null;
+        },
+        // the image has moved under a pointer that stands still
+        f_on_zoom: function() {
+            this.f_measure();
+            if(this._o_evt__hover && !this.o_drag) this.f_on_hover(this._o_evt__hover);
         },
         f_end_drag: function() {
             this.o_drag = null;
@@ -402,6 +417,7 @@ let o_component__ml_stage = {
             if(!b_stage){
                 this.f_abort();
                 this.o_point__cursor = null;
+                this._o_evt__hover = null;
             }
             this.f_measure__next();
         },
@@ -413,6 +429,7 @@ let o_component__ml_stage = {
         'o_ml.n_rev__camera': function() {
             this.f_measure__next();
         },
+        'o_state.o_zoom__live': { handler: 'f_on_zoom', deep: true },
     },
     mounted: function() {
         document.body.classList.toggle('ml-annotating', this.b_stage);

@@ -242,7 +242,7 @@ s_name, s_kind, s_status            # running | paused | done | stopped | interr
 n_sec__interval, n_ms__settle
 n_its__frame, n_its__frame__done
 b_autofocus, n_its__autofocus
-n_scl_x__roi, n_scl_y__roi          # optional crop, in camera px (reuse the zoom ROI)
+n_scl_x__roi, n_scl_y__roi          # optional crop, in camera px (zoomed view of the live image)
 n_um__per_px, n_scl_x, n_scl_y      # calibration + frame size actually used
 s_path_folder, s_path_media
 o_camera__setting                    # snapshot of exposure/wb/gain at start
@@ -339,7 +339,7 @@ mode        [ timelapse | 4D stack | multi-position | video | burst ]   (tabs)
 interval    [ 2 ] [ min ]        duration [ 24 ] [ h ]   → 720 frames
 positions   ( ) current   ( ) list  [+ add current]   [go to]
 focus       [x] autofocus every [10] frames   settle [400] ms
-crop        [x] use zoom ROI   (400 × 300 px)      exposure [locked ✓]
+crop        [x] zoomed view (400 × 300 px)       exposure [locked ✓]
 --------------------------------------------------------------
 est. 2.9 GB   free 412 GB        frames 143/720    next in 00:41
 [ Start ]  [ Pause ]  [ Stop ]   ▓▓▓▓▓▓░░░░░░  19 %
@@ -354,7 +354,7 @@ slide, thumbnail strip, play the mp4, "export mp4 / TIFF stack", "open folder",
   a run must be visible from anywhere, and stoppable in one click.
 - camera is auto-locked (exposure/WB/gain) when a recording starts, with a
   warning if the camera cannot lock;
-- optional ROI reuse of the digital-zoom selection (record only what you zoom);
+- optional crop to the zoomed view of the live image, fixed at start (record only what you zoom);
 - optional scale bar burned into the snapshot export (not the raw frames).
 
 ---
@@ -448,7 +448,7 @@ finish
 | `b_autofocus` | true | |
 | `n_its__autofocus` | 1 | autofocus every N timepoints |
 | `n_ms__settle` | 400 | after any move, before exposure |
-| `b_roi` + `n_x__roi`/`n_y__roi`/`n_scl_x__roi`/`n_scl_y__roi` | off | reuse the digital-zoom selection |
+| `b_roi` + `n_x__roi`/`n_y__roi`/`n_scl_x__roi`/`n_scl_y__roi` | off | zoomed view of the live image, fixed at start |
 | `s_format` | `png` | `jpg` optional for size |
 | `b_mp4` | true | encode on finish |
 | `n_fps__mp4` | 10 | playback rate, independent of capture interval |
@@ -548,7 +548,7 @@ shipped and verified end to end (headless Chrome + the real server, fake camera)
 | autofocus + multi-position | same | wired to `f_o_focus__fast` / `f_move_to__position`; **not run on hardware** (no stage in this environment), preflight blocks clearly when the stage is absent |
 | `Record` panel, `Video` panel, sessions library | `o_component__record.js`, `o_component__video.js`, `o_component__recording_library.js` | panel renders, 7 sessions listed, mp4 playback, TIFF button |
 | video record / burst / pre-roll | `webserved_dir/o_video.module.js` | 4 s vp9 webm → 4 s h264 mp4; pre-roll saved 3 s buffer + 1 s tail; burst produced and encoded a clip |
-| roi crop of a recording | `webserved_dir/o_capture.module.js` | crop path exercised, frame size follows the zoom region |
+| roi crop of a recording | `webserved_dir/o_capture.module.js` | crop path exercised, frame size follows the zoomed view |
 
 deferred (explicitly not built yet):
 

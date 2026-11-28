@@ -2,6 +2,7 @@ import { o_state, f_save_setting__debounced } from './index.js';
 import { f_apply_camera__saved, f_camera_stopped } from './o_camera.module.js';
 import { f_o_camera_geometry, f_el_camera_frame, f_b_camera_crop_active } from './camera_frame.module.js';
 import { f_o_error__camera, f_o_error__camera_lost } from './camera_access.module.js';
+import { f_o_zoom_live__fit } from './zoom_live.module.js';
 
 let o_component__webcam = {
     name: 'component-webcam',
@@ -69,7 +70,7 @@ let o_component__webcam = {
             this.b_cropped = f_b_camera_crop_active(el_video);
             let s_geometry = JSON.stringify([o_state.s_id__webcam_device, f_o_camera_geometry(el_video)]);
             if (this._s_geometry && this._s_geometry !== s_geometry) {
-                if (o_state.o_zoom) Object.assign(o_state.o_zoom, { n_scl_x__roi: 0, n_scl_y__roi: 0, b_selecting: false });
+                if (o_state.o_zoom__live) Object.assign(o_state.o_zoom__live, f_o_zoom_live__fit());
             }
             this._s_geometry = s_geometry;
             if (this.b_streaming && this.b_cropped && el_video.readyState >= 2) {

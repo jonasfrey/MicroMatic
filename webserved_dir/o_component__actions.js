@@ -61,7 +61,7 @@ let o_component__actions = {
         f_action({ id: 'image.capture', name: 'Capture Image', description: 'Download the current camera image', category: 'Image', keywords: ['photo', 'snapshot'], bindings: [{ source: 'keyboard', keys: ['Ctrl', 'Shift', 'I'] }, { source: 'button', index: 0 }] }, async () => {
             let o = await f_o_capture__frame(); let s = URL.createObjectURL(o.o_blob); let a = document.createElement('a'); a.href = s; a.download = 'capture-' + Date.now() + '.png'; a.click(); setTimeout(() => URL.revokeObjectURL(s), 1000);
         });
-        f_action({ id: 'motor.stop', name: 'Stop All Motors', category: 'Motion', description: 'Stop all motion', bindings: [{ source: 'keyboard', keys: ['Escape'] }] }, () => { o_actions.f_release(); this.o_key.clear(); f_send_esp_stop_all(); o_actions.f_invoke('zoom.cancel'); });
+        f_action({ id: 'motor.stop', name: 'Stop All Motors', category: 'Motion', description: 'Stop all motion', bindings: [{ source: 'keyboard', keys: ['Escape'] }] }, () => { o_actions.f_release(); this.o_key.clear(); f_send_esp_stop_all(); });
         f_action({ id: 'motion.mouse', name: 'Toggle Mouse Movement', category: 'Motion', description: 'Enable or disable mouse jogging' }, f_toggle_mouse_jog);
         for(let s of Object.keys(o_state.o_panel_visibility)) f_action({ id: 'panel.' + s, name: 'Toggle ' + s.replaceAll('_', ' '), category: 'Panels', description: 'Show or hide the ' + s.replaceAll('_', ' ') + ' panel', bindings: s === 'flat' ? [{ source: 'keyboard', keys: ['F'] }] : [] }, () => { o_state.o_panel_visibility[s] = !o_state.o_panel_visibility[s]; f_save_setting__debounced('o_panel_visibility', o_state.o_panel_visibility); });
         this.o_default = o_actions.f_export();

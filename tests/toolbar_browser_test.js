@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
 // Real Vue, toolbar, speed controls and action registry; no camera or motors used.
-const panels = ['motion_detection', 'setup', 'map', 'motion', 'gamepad', 'optics', 'slide_library', 'scan', 'camera_setting', 'led_setting', 'macro', 'auto_move', 'autostitch', 'flat', 'focus', 'focus_step', 'focus_stack', 'scale', 'stats', 'zoom', 'record', 'recording_library', 'video'];
+const panels = ['motion_detection', 'setup', 'map', 'motion', 'gamepad', 'optics', 'slide_library', 'scan', 'camera_setting', 'led_setting', 'macro', 'auto_move', 'autostitch', 'flat', 'focus', 'focus_step', 'focus_stack', 'scale', 'stats', 'record', 'recording_library', 'video'];
 const javascript = text => new Response(text, { headers: { 'content-type': 'text/javascript' } });
 
 for (const width of [1440, 800, 360, 320]) Deno.test(`compact toolbar actions and layout at ${width}px`, async () => {
@@ -105,7 +105,7 @@ for (const width of [1440, 800, 360, 320]) Deno.test(`compact toolbar actions an
                 await click('Capture Image'); check(calls.capture === 1 && window.downloadName.startsWith('capture-'), 'Capture dispatch');
                 await click('Mouse movement'); check(o_state.b_enabled__mouse_jog && button('Mouse movement').getAttribute('aria-pressed') === 'true', 'Mouse movement dispatch');
                 await click('Reset Mouse movement'); check(!o_state.b_enabled__mouse_jog, 'Mouse movement can be reset directly');
-                for (const name of ['Scan', 'Focus', 'Zoom']) { await click(name); check(o_state.o_panel_visibility[name.toLowerCase()], 'Quick panel: ' + name); }
+                for (const name of ['Scan', 'Focus']) { await click(name); check(o_state.o_panel_visibility[name.toLowerCase()], 'Quick panel: ' + name); }
                 await click('Stop all motors'); check(calls.stop === 1, 'Stop dispatch');
                 await change('[aria-label="Movement speed preset"]', 'Fast');
                 check(o_state.n_rpm__jog === 10 && o_state.n_rpm__focus_jog === 9 && calls.settings.o_rpm__manual.z === 9, 'Speed preset updates both axes');

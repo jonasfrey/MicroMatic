@@ -5,6 +5,15 @@ from commit messages; commits titled only "updates" are not listed (see `git log
 
 ## 2026-11-28
 
+**Live image zoom** (notes: `docs/features/hgc_diplomarbeit/hgc_image_zoom/notes_mgc.md`)
+- Mouse wheel on the live image zooms at the cursor, at any time. While zoomed, drag the image to pan (middle drag also works while a tool uses the left button).
+- An overview in the bottom-right corner shows the whole frame and frames the zoomed part; click or drag in it to move there. Its button zooms back to the whole image.
+- ML Training: the boxes follow the zoom, and a box drawn while zoomed lies where it was drawn. The left button stays with the boxes, the wheel zooms, the middle button pans. A stored image opened from the image list zooms the same way. The zoomed image stays beside the docked window and below the top bar.
+- Size, motion detection and exposure markers follow the zoom; the Size ruler stays on screen.
+- The **Digital zoom** window (Ctrl + drag a region, magnified in a separate window) is removed.
+- Time-lapse **crop to the zoomed view** replaces "crop to the zoom region": it saves the part of the image you are zoomed into, fixed when the recording starts.
+- Written for Open Microscope Motorization on 2026-11-16 and taken over from there.
+
 **Data server: a program of its own, MicroMatic Server**
 - The data server of the ML Training window left this repository. It is MicroMatic Server, a separate proprietary program in a checkout of its own; the window talks to it over HTTP as before.
 - `deno task launch` and the `MicroMatic` entry start it from `../MicroMatic_Server` (another folder: `MICROMATIC_S_PATH__SERVER`, or `--server-root`) and run its `deno task install` first. Without it they start the application alone and say so. `deno task install` runs its installer the same way, or skips it (`micromatic_server.module.js`).

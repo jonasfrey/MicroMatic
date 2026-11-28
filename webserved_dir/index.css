@@ -71,43 +71,26 @@ body {
   transition: opacity 90ms ease-in;
 }
 
-/* ─── Digital zoom: region of interest + pick layer ─── */
-/* the picked region is projected straight onto the live image.  pointer-events
-   none keeps mouse jog (z 10) and every other overlay working underneath.
-   below the panels (z 50). */
-.zoom-roi-canvas {
-  position: fixed; inset: 0;
-  width: 100%; height: 100%;
-  z-index: 6;
-  pointer-events: none;
+/* ─── Live image zoom (o_component__zoom_live.js) ─── */
+/* takes a plain drag on the image while zoomed.  above the image layers (z 0–1),
+   below every tool overlay, so mouse jog and size keep the pointer. */
+.zoom-live-pan-layer {
+  position: fixed; inset: 0; z-index: 2;
+  cursor: grab; user-select: none; touch-action: none;
 }
-/* full-window drag layer.  it is transparent to the pointer until picking is
-   armed (Select area or Ctrl), so a plain drag on the image still jogs the
-   stage; while armed it sits above the mouse-jog overlay (z 10). */
-.zoom-select-overlay {
-  position: fixed; inset: 0; z-index: 20;
-  background: transparent; cursor: crosshair; user-select: none;
-  touch-action: none; pointer-events: none;
-  transition: box-shadow 0.15s;
-}
-.zoom-select-overlay.armed {
-  pointer-events: auto;
-  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent-1) 45%, transparent);
-}
-.zoom-select-overlay.dragging {
-  box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--accent-1) 85%, transparent);
-}
-.zoom-select-hint {
-  position: absolute; top: calc(var(--topbar-h) + 44px); left: 50%;
-  transform: translateX(-50%);
-  display: flex; flex-direction: column; align-items: center; gap: 2px;
-  padding: 6px 14px; border-radius: 999px;
-  background: var(--surface); border: 1px solid var(--border);
+.zoom-live-pan-layer.panning { cursor: grabbing; }
+/* overview: whole frame + the zoomed part.  above the size overlay (z 45), below the panels (z 50).
+   keeps clear of the docked ML Training window */
+.zoom-live-minimap {
+  position: fixed; right: calc(var(--ml-dock-w) + 16px); bottom: 16px; z-index: 48;
+  display: flex; flex-direction: column; gap: 4px; padding: 4px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
   backdrop-filter: var(--glass); -webkit-backdrop-filter: var(--glass);
-  font-family: 'JetBrains Mono', monospace; font-size: 0.7rem;
-  color: var(--text); white-space: nowrap; pointer-events: none;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.4);
 }
-.zoom-select-hint span { font-size: 0.6rem; color: var(--dim); }
+.zoom-live-minimap-canvas { display: block; border-radius: 4px; cursor: crosshair; touch-action: none; }
+.zoom-live-minimap-bar { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.zoom-live-readout { font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; color: var(--accent-1); padding-left: 2px; }
 
 /* ─── Toolbar (always visible) ─── */
 .toolbar {
@@ -332,48 +315,6 @@ input[type="range"].toolbar-cam-range::-moz-range-thumb { width: 12px; height: 1
 
 /* Panel positions */
 .panel-minimap  { top: var(--topbar-h); right: 16px; width: 360px; }
-
-/* ─── Digital zoom magnifier window ─── */
-/* position is inline (left/top), so the window can be dragged by its header */
-.panel-zoom { max-width: calc(100vw - 32px); }
-.panel-zoom .panel-body { padding: 12px; position: relative; }
-.zoom-header { cursor: grab; }
-.panel-zoom.dragging-panel .zoom-header { cursor: grabbing; }
-.panel-zoom.resizing { user-select: none; }
-/* corner grip: drag it to resize the preview window */
-.zoom-resize-handle {
-  position: absolute; right: 3px; bottom: 3px;
-  width: 18px; height: 18px;
-  cursor: nwse-resize; touch-action: none;
-  border-right: 2px solid var(--dim); border-bottom: 2px solid var(--dim);
-  border-radius: 0 0 6px 0; opacity: 0.65;
-}
-.zoom-resize-handle:hover { border-color: var(--accent-1); opacity: 1; }
-.zoom-stage {
-  position: relative;
-  display: flex; align-items: center; justify-content: center;
-  min-height: 180px; max-width: 100%;
-  background: #000; border: 1px solid var(--border); border-radius: 8px;
-  overflow: hidden;
-  user-select: none; touch-action: none;
-}
-/* once a region is picked, the picture can be grabbed and panned */
-.zoom-stage.pannable { cursor: grab; }
-.zoom-stage.panning { cursor: grabbing; }
-.zoom-mag-canvas { display: block; }
-.zoom-stage-empty {
-  position: absolute; inset: 0;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
-  font-family: 'JetBrains Mono', monospace; font-size: 0.65rem;
-  color: var(--dim); text-align: center; pointer-events: none;
-}
-.zoom-readout {
-  display: flex; justify-content: space-between; align-items: center;
-  margin: 8px 0 10px;
-  font-family: 'JetBrains Mono', monospace; font-size: 0.65rem;
-  color: var(--dim); text-transform: uppercase; letter-spacing: 1px;
-}
-.zoom-readout b { color: var(--text); }
 
 /* ─── Record panel (time-lapse) ─── */
 .panel-record {
@@ -1945,7 +1886,7 @@ input[type="range"]::-moz-range-thumb {
   .toolbar-title { display: none; }
   .toolbar-sep:first-of-type { display: none; }
   .overlay-panel { width: calc(100vw - 32px) !important; }
-  .overlay-panel:not(.panel-zoom):not([data-panel-moved]) { left: 16px; right: 16px; transform: none; }
+  .overlay-panel:not([data-panel-moved]) { left: 16px; right: 16px; transform: none; }
   .pin-config-header, .pin-config-row { grid-template-columns: 80px repeat(4, 1fr); gap: 4px; }
   .setup-input-row.inline { flex-direction: column; }
 }
@@ -2255,10 +2196,10 @@ input[type="range"]::-moz-range-thumb {
 .ui-tooltip span { color: #c9c9d2; }
 
 /* window frame: fixed header, body is only a scroll fallback on small screens */
-.overlay-panel:not(.panel-zoom) { max-height: calc(100dvh - var(--topbar-h) - 12px); overflow: hidden; }
-.overlay-panel.visible:not(.panel-zoom) { display: flex; flex-direction: column; }
-.overlay-panel:not(.panel-zoom) > .panel-header { flex: 0 0 auto; padding: 5px 6px 5px 12px; min-height: 36px; gap: 8px; }
-.overlay-panel:not(.panel-zoom) > .panel-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 10px 12px 12px; }
+.overlay-panel { max-height: calc(100dvh - var(--topbar-h) - 12px); overflow: hidden; }
+.overlay-panel.visible { display: flex; flex-direction: column; }
+.overlay-panel > .panel-header { flex: 0 0 auto; padding: 5px 6px 5px 12px; min-height: 36px; gap: 8px; }
+.overlay-panel > .panel-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 10px 12px 12px; }
 .overlay-panel, .overlay-panel * { scrollbar-width: thin; scrollbar-color: #3d3d48 transparent; }
 .overlay-panel .panel-header h2 { font-size: 0.82rem; gap: 7px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-right: auto; }
 .overlay-panel .panel-header h2 .ui-icon { width: 17px; height: 17px; flex-basis: 17px; color: var(--card-accent, var(--accent-1)); }
