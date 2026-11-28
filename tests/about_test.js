@@ -1,9 +1,9 @@
 // The window About: the version of a checkout after its git tags
-// (about.module.js) and THIRD-PARTY-NOTICES.md as HTML (notice_markdown.module.js).
+// (about.module.js) and the components of THIRD-PARTY-NOTICES.md as credits (credit.module.js).
 // The checkout is a temporary git repository.
 import assert from 'node:assert/strict';
 import { f_o_version, f_o_about } from '../about.module.js';
-import { f_s_html__from_markdown } from '../webserved_dir/notice_markdown.module.js';
+import { f_s_url__license, f_a_o_credit__from_markdown, f_a_o_credit__merged } from '../webserved_dir/credit.module.js';
 
 let f_git = async function(s_path, ...a_s_arg){
     let o_output = await new Deno.Command('git', { args: ['-C', s_path, ...a_s_arg], stdout: 'null', stderr: 'piped',
@@ -52,30 +52,47 @@ Deno.test('without git history the version is empty, not an error', async () => 
     }
 });
 
-Deno.test('the notices become headings, paragraphs and tables; links only to the web; everything escaped', () => {
-    let s_html = f_s_html__from_markdown([
+Deno.test('every row of a table in the notices is one credit: name and link, use, licence and its text', () => {
+    let a_o_credit = f_a_o_credit__from_markdown([
         '# Third-party components',
         '',
-        'Uses **Vue**, *only* and `deno`,',
-        'see [Vue](https://vuejs.org/) or [file](file:///etc/passwd).',
+        'A paragraph with | a bar is no table.',
         '',
-        '## Fonts',
+        '| component | use | licence |',
+        '| --- | --- | --- |',
+        '| [Vue 3](https://github.com/vuejs/core) | UI framework, vendored at `lib/vue.js` | MIT |',
+        '| [PyTorch](https://pytorch.org/) / torchvision | inference | BSD-3-Clause |',
+        '| Python packages | transitive dependencies | BSD / MIT / Apache-2.0 |',
+        '',
         '| component | licence |',
         '| --- | --- |',
-        '| <script>alert(1)</script> | MIT |',
+        '| [IBM Plex](https://github.com/IBM/plex) | SIL Open Font License 1.1 |',
+        '| esptool | GPL-2.0-or-later |',
     ].join('\n'));
-    assert.equal(s_html, [
-        '<h3>Third-party components</h3>',
-        '<p>Uses <b>Vue</b>, <i>only</i> and <code>deno</code>, see <a href="https://vuejs.org/" target="_blank" rel="noopener noreferrer">Vue</a> or [file](file:///etc/passwd).</p>',
-        '<h4>Fonts</h4>',
-        '<table><thead><tr><th>component</th><th>licence</th></tr></thead><tbody><tr><td>&lt;script&gt;alert(1)&lt;/script&gt;</td><td>MIT</td></tr></tbody></table>',
-    ].join('\n'));
+    assert.deepEqual(a_o_credit, [
+        { s_name: 'Vue 3', s_url: 'https://github.com/vuejs/core', s_use: 'UI framework, vendored at lib/vue.js', s_license: 'MIT', s_url__license: 'https://spdx.org/licenses/MIT.html' },
+        { s_name: 'PyTorch / torchvision', s_url: 'https://pytorch.org/', s_use: 'inference', s_license: 'BSD-3-Clause', s_url__license: 'https://spdx.org/licenses/BSD-3-Clause.html' },
+        { s_name: 'Python packages', s_url: '', s_use: 'transitive dependencies', s_license: 'BSD / MIT / Apache-2.0', s_url__license: '' },
+        { s_name: 'IBM Plex', s_url: 'https://github.com/IBM/plex', s_use: '', s_license: 'SIL Open Font License 1.1', s_url__license: 'https://spdx.org/licenses/OFL-1.1.html' },
+        { s_name: 'esptool', s_url: '', s_use: '', s_license: 'GPL-2.0-or-later', s_url__license: 'https://spdx.org/licenses/GPL-2.0-or-later.html' },
+    ]);
+    // MIT-CMU is a licence of its own, not MIT
+    assert.equal(f_s_url__license('MIT-CMU'), 'https://spdx.org/licenses/MIT-CMU.html');
+    assert.equal(f_s_url__license('PSF-based, BSD-compatible'), '');
 });
 
-Deno.test('THIRD-PARTY-NOTICES.md of this repository has a table for every component section', async () => {
+Deno.test('a component named by both servers is listed once', () => {
+    let o_credit__torch = { s_name: 'PyTorch', s_url: '', s_use: 'a', s_license: 'BSD-3-Clause', s_url__license: '' };
+    let a_o_credit = f_a_o_credit__merged([[o_credit__torch], [{ ...o_credit__torch, s_use: 'b' }, { ...o_credit__torch, s_name: 'RF-DETR' }]]);
+    assert.deepEqual(a_o_credit.map(function(o){ return o.s_name + ' ' + o.s_use; }), ['PyTorch a', 'RF-DETR a']);
+});
+
+Deno.test('THIRD-PARTY-NOTICES.md of this repository names the components of the drawing: web APIs and V4L2', async () => {
     let s_markdown = await Deno.readTextFile(new URL('../THIRD-PARTY-NOTICES.md', import.meta.url));
-    let s_html = f_s_html__from_markdown(s_markdown);
-    assert.ok((s_html.match(/<table>/g) || []).length >= 5);
-    assert.match(s_html, /<td>[^<]*<a href="https:\/\/github.com\/vuejs\/core"/);
-    assert.doesNotMatch(s_html, /\| ---/);
+    let a_o_credit = f_a_o_credit__from_markdown(s_markdown);
+    assert.ok(a_o_credit.length >= 20, String(a_o_credit.length));
+    assert.ok(a_o_credit.some(function(o){ return o.s_name.startsWith('Web APIs') && o.s_url.startsWith('https://developer.mozilla.org/'); }));
+    assert.ok(a_o_credit.some(function(o){ return o.s_name.startsWith('V4L2') && o.s_license === 'GPL-2.0-or-later'; }));
+    assert.ok(a_o_credit.some(function(o){ return o.s_name.startsWith('esptool-js'); }));
+    assert.ok(a_o_credit.every(function(o){ return o.s_name !== '' && o.s_license !== '' && !o.s_name.includes('---'); }));
 });

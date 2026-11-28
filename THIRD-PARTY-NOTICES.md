@@ -31,6 +31,15 @@ mosaic use case.
 
 Deno itself (the runtime, not distributed here) is MIT licensed.
 
+## Browser and operating system
+
+Used by the app as they are on the computer, not distributed with it.
+
+| component | use | licence |
+| --- | --- | --- |
+| [Web APIs](https://developer.mozilla.org/en-US/docs/Web/API) of the browser: WebGL 2, Web Serial, MediaDevices, Fetch, WebSocket | everything in the window of the browser: camera image, shader, ESP32 over USB, talking to the servers | web standards of W3C and WHATWG, implemented by the browser |
+| [V4L2](https://www.kernel.org/doc/html/latest/userspace-api/media/v4l/v4l2.html) through `v4l2-ctl` of [v4l-utils](https://git.linuxtv.org/v4l-utils.git) | Linux only: sensor sizes and gain (ISO) of the USB camera in the Camera window; installed by `deno task install` as a system package, called as a separate program | GPL-2.0-or-later |
+
 ## Fonts
 
 Loaded by the browser from Google Fonts while the app runs, as the visual
@@ -92,8 +101,8 @@ package, so the relinking condition of the LGPL is satisfied.
 
 ## Browser firmware flashing
 
-`webserved_dir/vendor/esptool-js-0.6.1.js` is the unmodified npm bundle from
-[Espressif esptool-js 0.6.1](https://github.com/espressif/esptool-js), licensed
-under Apache-2.0. Its license is included in `webserved_dir/vendor/esptool-js-LICENSE`.
-The bundle includes pako (MIT/Zlib), tslib (0BSD), and atob-lite (MIT);
-their licenses are included alongside the bundle.
+| component | use | licence |
+| --- | --- | --- |
+| [esptool-js 0.6.1](https://github.com/espressif/esptool-js) (Espressif), with pako, tslib and atob-lite inside | flashes the ESP32 firmware from the browser; the unmodified npm bundle `webserved_dir/vendor/esptool-js-0.6.1.js` | Apache-2.0 (pako MIT/Zlib, tslib 0BSD, atob-lite MIT) |
+
+The licenses are included alongside the bundle, `webserved_dir/vendor/esptool-js-LICENSE` for esptool-js.

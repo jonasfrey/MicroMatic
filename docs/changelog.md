@@ -5,8 +5,9 @@ from commit messages; commits titled only "updates" are not listed (see `git log
 
 ## 2026-11-28
 
-**About window** (draft, not drawn yet)
-- All tools → Workspace → **About** shows version, branch and commit of MicroMatic and of MicroMatic Server, their licences and the licences of every component they use, from their `THIRD-PARTY-NOTICES.md`.
+**About and Credits** (drawing `docs/features/hgc_ui/overlay_windows/about/`)
+- **About** is the first entry of All tools: the logo and name of MicroMatic, its version, links to help, to report an issue and to the privacy policy (not written yet), and the copyright and licence. Its tooltip on the version names branch and commit, and the version of MicroMatic Server.
+- "open source software" opens **Credits**: every component MicroMatic and MicroMatic Server use, with a link to it; "license" opens what it is used for and its licence, linked to its full text where spdx.org has it. The rows come from the tables of both `THIRD-PARTY-NOTICES.md`, which now also name the web APIs of the browser, V4L2 (`v4l2-ctl`) and esptool-js in a table.
 - The version is the last git tag (SemVer, `docs/versioning_mgc.md`): `0.2.0`, or `0.2.0-3-g4548d3c` three commits after it, `-dirty` with changes not committed. Tags `0.1.0` and `0.2.0` mark the versions of the user tests of 2026-11-19 and 2026-11-26.
 
 **Visual identity and loading screen** (`webserved_dir/visual_identity/readme_mgc.md`)
