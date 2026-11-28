@@ -5,6 +5,10 @@ from commit messages; commits titled only "updates" are not listed (see `git log
 
 ## 2026-11-28
 
+**About window** (draft, not drawn yet)
+- All tools → Workspace → **About** shows version, branch and commit of MicroMatic and of MicroMatic Server, their licences and the licences of every component they use, from their `THIRD-PARTY-NOTICES.md`.
+- The version is the last git tag (SemVer, `docs/versioning_mgc.md`): `0.2.0`, or `0.2.0-3-g4548d3c` three commits after it, `-dirty` with changes not committed. Tags `0.1.0` and `0.2.0` mark the versions of the user tests of 2026-11-19 and 2026-11-26.
+
 **Visual identity and loading screen** (`webserved_dir/visual_identity/readme_mgc.md`)
 - While the app starts, a loading screen shows the logo of MicroMatic drawing itself, with isolines travelling outwards; it fades out once the app is there, a click ends it at once. Draft, no hand drawing yet.
 - The visual identity of Lux and MicroMatic now lives in this repository: `visual_identity.json` holds palette, type, roles of the UI, the colours of the axes and signals and the settings of the logo animation; `deno task visual_identity` opens the page that edits it (moved here from the diploma workspace).

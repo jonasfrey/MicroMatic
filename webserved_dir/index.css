@@ -2868,3 +2868,21 @@ body.axis-calibrating .mouse-jog-overlay { visibility: hidden; }
 .ml-library-done .ui-icon { width: 12px; height: 12px; flex-basis: 12px; }
 .ml-library-delete { position: absolute; top: 2px; right: 2px; width: 22px; height: 22px; background: #000c; opacity: 0; }
 .ml-library-item:hover .ml-library-delete, .ml-library-delete:focus-visible { opacity: 1; }
+
+/* ─── About (o_component__about.js) · draft, not drawn yet ─── */
+.panel-about { top: var(--topbar-h); left: 50%; transform: translateX(-50%); width: 620px; max-width: calc(100vw - 32px); }
+.about-program + .about-program { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
+.about-program h3 { font-size: 0.9rem; font-weight: 600; margin-bottom: 8px; }
+.about-version { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 14px; margin-bottom: 10px; font-size: 0.72rem; }
+.about-version dt { color: var(--dim); }
+.about-version dd { font-family: var(--font-mono); color: var(--text); overflow-wrap: anywhere; }
+.about-notice { font-size: 0.68rem; line-height: 1.5; color: var(--dim); }
+.about-notice h3 { display: none; }
+.about-notice h4 { margin: 14px 0 6px; font-size: 0.66rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text); }
+.about-notice p { margin: 6px 0; }
+.about-notice table { width: 100%; border-collapse: collapse; margin: 6px 0; }
+.about-notice th { text-align: left; font-weight: 600; color: var(--text); padding: 3px 8px 3px 0; border-bottom: 1px solid var(--border); }
+.about-notice td { padding: 3px 8px 3px 0; border-bottom: 1px solid color-mix(in srgb, var(--border) 50%, transparent); vertical-align: top; }
+.about-notice td:last-child { color: var(--text); white-space: nowrap; }
+.about-notice code { font-family: var(--font-mono); font-size: 0.95em; }
+.about-notice a { color: var(--text); text-underline-offset: 0.15em; }

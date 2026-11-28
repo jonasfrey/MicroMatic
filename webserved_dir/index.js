@@ -54,6 +54,7 @@ import { o_component__setup } from './o_component__setup.js';
 import { o_component__hardware_led } from './o_component__hardware_led.js';
 import { o_component__page_control } from './o_component__page_control.js';
 import { o_component__stats } from './o_component__stats.js';
+import { o_component__about } from './o_component__about.js';
 import { o_component__ml_training } from './o_component__ml_training.js';
 
 // ─── Statistics (client-side, derived from the ESP status stream) ──
@@ -241,7 +242,7 @@ let o_state = reactive({
 
     // UI
     o_motion_detection: f_o_motion_config(),
-    o_panel_visibility: { motion_detection: false, setup: false, map: false, gamepad: false, slide_library: false, scan: false, camera_setting: false, led_setting: false, macro: false, auto_move: false, autostitch: false, calibration: false, focus: false, focus_step: false, focus_stack: false, scale: false, stats: false, record: false, recording_library: false, video: false, ml_training: false },
+    o_panel_visibility: { motion_detection: false, setup: false, map: false, gamepad: false, slide_library: false, scan: false, camera_setting: false, led_setting: false, macro: false, auto_move: false, autostitch: false, calibration: false, focus: false, focus_step: false, focus_stack: false, scale: false, stats: false, record: false, recording_library: false, video: false, ml_training: false, about: false },
     o_key_held: {},
 
     // ML Training window: what the workstation remembers between sessions.
@@ -1152,6 +1153,7 @@ o_app.component('o_component__backlash', o_component__backlash);
 o_app.component('o_component__slide_library', o_component__slide_library);
 o_app.component('o_component__motion_detection', o_component__motion_detection);
 o_app.component('o_component__stats', o_component__stats);
+o_app.component('o_component__about', o_component__about);
 o_app.component('o_component__ml_training', o_component__ml_training);
 
 o_app.component('o_component__manual_speed', o_component__manual_speed);

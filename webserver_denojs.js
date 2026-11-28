@@ -1,5 +1,6 @@
 import { f_o_scan_jobs } from './scan_jobs.module.js';
 import { f_o_camera_response } from './camera_functions.module.js';
+import { f_o_about } from './about.module.js';
 
 import {
     f_db_delete_table_data,
@@ -691,6 +692,8 @@ let f_handler = async function(o_request, o_conninfo) {
     let o_url = new URL(o_request.url);
     let s_path = o_url.pathname;
     if (s_path.startsWith('/api/camera/')) return await f_o_camera_response(o_request);
+    // version, commit and third-party licences for the window About
+    if (s_path === '/api/about') return Response.json(await f_o_about());
 
     // exposed functions via HTTP
     let o_sfunexposed = a_o_sfunexposed.find(function(o){ return o.s_name === s_path.slice('/api/'.length); });

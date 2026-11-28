@@ -179,6 +179,7 @@ let o_component__toolbar = {
                     { s_panel: 'setup', s_icon: 'chip', s_label: 'Setup', s_title: 'Microcontroller settings · ESP32 connections, motors and LED' },
                     { s_panel: 'quick_settings', s_icon: 'settings', s_label: 'Quick settings', s_title: 'Movement speeds, camera tuning, project and slide' },
                     { s_panel: 'fullscreen', s_icon: 'fullscreen', s_label: 'Fullscreen', s_title: 'Toggle fullscreen' },
+                    { s_panel: 'about', s_icon: 'info', s_label: 'About', s_title: 'Version, commit and the licences of all components' },
                 ] },
             ],
         };
