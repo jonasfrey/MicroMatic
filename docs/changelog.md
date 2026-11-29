@@ -3,6 +3,33 @@
 What changed in the app, newest first. Before 2026-10-25 the entries are taken
 from commit messages; commits titled only "updates" are not listed (see `git log`).
 
+## 2026-11-28
+
+**Data server: a program of its own, MicroMatic Server**
+- The data server of the ML Training window left this repository. It is MicroMatic Server, a separate proprietary program in a checkout of its own; the window talks to it over HTTP as before.
+- `deno task launch` and the `MicroMatic` entry start it from `../MicroMatic_Server` (another folder: `MICROMATIC_S_PATH__SERVER`, or `--server-root`) and run its `deno task install` first. Without it they start the application alone and say so. `deno task install` runs its installer the same way, or skips it (`micromatic_server.module.js`).
+- The tasks `dataserver` and `install_ml` are gone; `test_dataserver` is now `test_ml` with the tests of the window only. The ML Training window test takes the data server from the server checkout and is ignored without one.
+- YOLO11n (Ultralytics, AGPL-3.0) is no longer offered; the default base model is RF-DETR Nano.
+- `dataserver/data/`, `dataserver/log/` and `venv_yolo/` stay git-ignored until they are moved to MicroMatic Server.
+
+## 2026-11-26
+
+**Detection libraries: a python that is new enough**
+- `./venv_yolo` is created with the first `python3` of the PATH that is new enough for the detection libraries (`a_n_version__python__min` in `dataserver/install_ml.js`). Before, it was created with the first `python3` of the PATH whatever its version: with an older Anaconda in front of the python of the system only Ultralytics could be installed, and YOLOX and RF-DETR stayed "not installed".
+- An environment built on a python that is too old is built again by the next `deno task start`; `deno task doctor` names it.
+
+**Login: predefined accounts**
+- In front of the login fields a list offers the accounts of the people who test the application: organisation `alpha_testers` with `jonas_frey`, `katja_habegger`, `manuel_franzini` and `petra_zahajska`. Choosing one logs it in. The list is `A_O_ORGANISATION__PREDEFINED` in `webserved_dir/o_ml.module.js`; organisation and person are created by their first login. Draft, not in a drawing yet.
+
+## 2026-11-23
+
+**ML Training: the model that is fine-tuned**
+- The model row says exactly what "train" fine-tunes: a list to choose the base model, and under it the pretrained weights, their publisher, what they were trained on, the size of the network, the image size and the library with its installed version. The status of a training and the list of models name the base model too.
+- New base models next to YOLO11n: YOLOX-S (Megvii) and RF-DETR Nano, Small and Medium (Roboflow). Their libraries are installed into `./venv_yolo`; until then they are listed as "not installed" and cannot be trained.
+- The detection libraries install themselves: `deno task start`, `deno task install` and the `MicroMatic` entry of the desktop install what is missing, `deno task doctor` reports it. With everything in place the check takes a fraction of a second. `deno task install_ml` (before: `install_yolo`) is the step on its own; `deno task install --skip-ml` leaves it out.
+- Data server: `GET /api/model_base`, `s_name__model_base` in the train request, the job and the model (see `dataserver/readme_mgc.md`).
+- YOLOX-S and RF-DETR train on small copies of the images, written once per training: a 3840×2160 PNG decoded in full for every step kept the graphics card waiting. RF-DETR Nano, 50 epochs on 79 images: 5 min instead of 10. The working folder of an RF-DETR training no longer grows by half a GB every 10 epochs.
+
 ## 2026-11-14
 
 **AI tools moved to branch `_experimental_ki_tools`**

@@ -5,6 +5,8 @@
         "doctor": "deno run -A install.js --check",
         "verify": "deno run -A install.js --verify-compile",
         "server": "deno run -A webserver_denojs.js",
-        "flash": "deno run -A startup.js"
+        "launch": "deno run -A launcher/launcher_denojs.js",
+        "flash": "deno run -A startup.js",
+        "test_ml": "deno test -A tests/ml_bbox_test.js tests/smart_selector_test.js tests/view_hold_test.js tests/ml_training_browser_test.js"
     }
 }

@@ -53,6 +53,12 @@ they are fetched by the dependency, not redistributed in this repository. Review
 [LightGlue issue #38](https://github.com/cvg/LightGlue/issues/38) if you need to
 use this path commercially.
 
+## ML Training window
+
+The ML Training window talks over HTTP to MicroMatic Server, a separate
+proprietary program that is not part of this repository. It brings its own
+licence and third-party notices, including those of its detection libraries.
+
 ## ESP32 firmware
 
 `stepper_serial.ino` is compiled and uploaded by `arduino-cli`; the libraries
