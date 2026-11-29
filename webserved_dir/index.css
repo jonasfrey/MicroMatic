@@ -2107,6 +2107,8 @@ input[type="range"]::-moz-range-thumb {
 .toolbar-error { color: var(--danger); font-size: 0.8rem; overflow-wrap: anywhere; }
 .toolbar-pin-hint { font-size: 11px; color: var(--dim); margin-bottom: 14px; }
 .toolbar-tools-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 20px; }
+/* the last column, after the other groups, at the right */
+.toolbar-tools-corner { grid-column-end: -1; justify-self: end; align-self: end; }
 .toolbar-tools h3 { font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.09em; color: var(--dim); margin-bottom: 7px; }
 .toolbar-tool-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .toolbar-tool-item { position: relative; min-width: 0; }

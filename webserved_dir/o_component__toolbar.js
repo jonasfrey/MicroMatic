@@ -114,7 +114,7 @@ let o_component__toolbar = {
                 <button class="panel-close" aria-label="Close tools" title="Close tools" @click="f_close_tools(true)">×</button></div>
             <div class="panel-body">
                 <div class="toolbar-tools-groups">
-                    <section v-for="group in a_o_tool_group" :key="group.s_label" :aria-label="group.s_label || 'About'">
+                    <section v-for="group in a_o_tool_group" :key="group.s_label" :aria-label="group.s_label || 'About'" :class="{ 'toolbar-tools-corner': group.b_corner }">
                         <h3 v-if="group.s_label">{{ group.s_label }}</h3>
                         <div class="toolbar-tool-grid">
                             <div v-for="tool in group.a_o_tool" :key="tool.s_panel" class="toolbar-tool-item" :class="{ pinned: a_s_pinned.includes(tool.s_panel) }">
@@ -143,10 +143,6 @@ let o_component__toolbar = {
             a_s_pinned: ['capture', 'scan', 'focus', 'mouse', 'setup'],
             s_pin_notice: '',
             a_o_tool_group: [
-                // first, without a heading: drawing 2026-11-29-pda_ui_about_jonas_frey
-                { s_label: '', a_o_tool: [
-                    { s_panel: 'about', s_icon: 'info', s_label: 'About', s_title: 'Version, help, privacy and the licences of all components' },
-                ] },
                 { s_label: 'Capture', a_o_tool: [
                     { s_panel: 'capture', s_icon: 'capture_image', s_label: 'Capture Image', s_title: 'Download the current camera frame' },
                     { s_panel: 'scan', s_icon: 'scan', s_label: 'Scan', s_title: 'Define an area, focus and stitch images' },
@@ -183,6 +179,11 @@ let o_component__toolbar = {
                     { s_panel: 'setup', s_icon: 'chip', s_label: 'Setup', s_title: 'Microcontroller settings · ESP32 connections, motors and LED' },
                     { s_panel: 'quick_settings', s_icon: 'settings', s_label: 'Quick settings', s_title: 'Movement speeds, camera tuning, project and slide' },
                     { s_panel: 'fullscreen', s_icon: 'fullscreen', s_label: 'Fullscreen', s_title: 'Toggle fullscreen' },
+                ] },
+                // without a heading, in the bottom right corner: it matters least (Jonas, 2026-11-29;
+                // the drawing 2026-11-29-pda_ui_about_jonas_frey had it first)
+                { s_label: '', b_corner: true, a_o_tool: [
+                    { s_panel: 'about', s_icon: 'info', s_label: 'About', s_title: 'Version, help, privacy and the licences of all components' },
                 ] },
             ],
         };
