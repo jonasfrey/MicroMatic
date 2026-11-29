@@ -2211,7 +2211,8 @@ input[type="range"]::-moz-range-thumb {
 .overlay-panel > .panel-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 10px 12px 12px; }
 .overlay-panel, .overlay-panel * { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
 .overlay-panel .panel-header h2 { font-size: 0.82rem; gap: 7px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-right: auto; }
-.overlay-panel .panel-header h2 .ui-icon { width: 17px; height: 17px; flex-basis: 17px; color: var(--card-accent, var(--accent-1)); }
+/* the icon of a window takes the colour of its title: a coloured one distracts (Jonas, 2026-11-29) */
+.overlay-panel .panel-header h2 .ui-icon { width: 17px; height: 17px; flex-basis: 17px; }
 .overlay-panel .panel-header .panel-state { margin-left: auto; font: 0.6rem var(--font-mono); color: var(--dim); white-space: nowrap; }
 .overlay-panel .panel-header .panel-state.running { color: var(--accent-1); }
 .panel-close:disabled { opacity: 0.3; cursor: not-allowed; }
@@ -2602,7 +2603,7 @@ body.ml-docked :is(#webcamVideo, #webcamFrame, .filter-canvas, .auto-move-overla
 }
 .ml-dock-header { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 5px 6px 5px 12px; border-bottom: 1px solid var(--border); }
 .ml-dock-header h2 { display: flex; align-items: center; gap: 7px; margin-right: auto; font-size: 0.82rem; font-weight: 600; white-space: nowrap; }
-.ml-dock-header h2 .ui-icon { width: 17px; height: 17px; flex-basis: 17px; color: var(--accent-1); }
+.ml-dock-header h2 .ui-icon { width: 17px; height: 17px; flex-basis: 17px; }
 .ml-dock-header .panel-state { font: 0.6rem var(--font-mono); color: var(--dim); white-space: nowrap; }
 .ml-dock-header .panel-state.running { color: var(--accent-1); }
 .ml-dock-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 10px 12px 12px; display: flex; flex-direction: column; }
