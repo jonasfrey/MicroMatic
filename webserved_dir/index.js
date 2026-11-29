@@ -40,7 +40,8 @@ import { o_component__scale } from './o_component__scale.js';
 import { o_component__focus_step } from './o_component__focus_step.js';
 import { o_component__focus } from './o_component__focus.js';
 import { o_component__focus_stack } from './o_component__focus_stack.js';
-import { o_component__zoom } from './o_component__zoom.js';
+import { o_component__zoom_live } from './o_component__zoom_live.js';
+import { f_o_zoom_live__fit } from './zoom_live.module.js';
 import { o_component__record } from './o_component__record.js';
 import { o_component__recording_library } from './o_component__recording_library.js';
 import { o_component__video } from './o_component__video.js';
@@ -159,20 +160,9 @@ let o_state = reactive({
         o_camera__flat: null,
     },
 
-    // digital zoom magnifier: a floating overlay window that shows a region of
-    // the live image picked with Ctrl + drag (or the Select area button).  the
-    // region is kept in camera pixels (n_..._roi) so it follows a window resize.
-    o_zoom: {
-        b_selecting: false,
-        s_resample: 'interpolated', // 'interpolated' | 'pixelated'
-        n_scl_x__mag: 380,          // preview window width in CSS px
-        n_px__panel_x: -1,          // window position (negative = not placed yet)
-        n_px__panel_y: -1,
-        n_x__roi: 0,
-        n_y__roi: 0,
-        n_scl_x__roi: 0,
-        n_scl_y__roi: 0,
-    },
+    // zoom of the live image itself (wheel on the image, see zoom_live.module.js).
+    // view state only: not saved, a reload shows the whole image again
+    o_zoom__live: f_o_zoom_live__fit(),
 
     // recording (time-lapse / video).  the engine in o_recording.module.js
     // keeps this live for the panel, the toolbar badge and the sessions library.
@@ -250,7 +240,7 @@ let o_state = reactive({
 
     // UI
     o_motion_detection: f_o_motion_config(),
-    o_panel_visibility: { motion_detection: false, setup: false, map: false, gamepad: false, slide_library: false, scan: false, camera_setting: false, led_setting: false, macro: false, auto_move: false, autostitch: false, calibration: false, focus: false, focus_step: false, focus_stack: false, scale: false, stats: false, zoom: false, record: false, recording_library: false, video: false, ml_training: false },
+    o_panel_visibility: { motion_detection: false, setup: false, map: false, gamepad: false, slide_library: false, scan: false, camera_setting: false, led_setting: false, macro: false, auto_move: false, autostitch: false, calibration: false, focus: false, focus_step: false, focus_stack: false, scale: false, stats: false, record: false, recording_library: false, video: false, ml_training: false },
     o_key_held: {},
 
     // ML Training window: what the workstation remembers between sessions.
@@ -503,7 +493,6 @@ let f_apply_setting_from_db = function(){
     if(o_vis.backlash) o_state.o_panel_visibility.setup = true;
     o_state.o_panel_visibility.scale = o_vis.scale || false;
     o_state.o_panel_visibility.stats = o_vis.stats || false;
-    o_state.o_panel_visibility.zoom = o_vis.zoom || false;
     o_state.o_panel_visibility.record = o_vis.record || false;
     o_state.o_panel_visibility.recording_library = o_vis.recording_library || false;
     o_state.o_panel_visibility.video = o_vis.video || false;
@@ -514,19 +503,6 @@ let f_apply_setting_from_db = function(){
     Object.assign(o_state.o_record_config, f_get_json('o_record_config', {}));
     if(!Array.isArray(o_state.o_record_config.a_o_position)) o_state.o_record_config.a_o_position = [];
     Object.assign(o_state.o_video_config, f_get_json('o_video_config', {}));
-
-    // digital zoom: restore window position + size, but never the armed state —
-    // an overlay that swallows the first drag on page load would be a trap
-    Object.assign(o_state.o_zoom, f_get_json('o_zoom', {}));
-    o_state.o_zoom.b_selecting = false;
-    // drop resample values from before the rename, and keep the preview on screen
-    if(o_state.o_zoom.s_resample === 'pixel') o_state.o_zoom.s_resample = 'pixelated';
-    if(o_state.o_zoom.s_resample === 'smooth') o_state.o_zoom.s_resample = 'interpolated';
-    if(o_state.o_zoom.s_resample !== 'interpolated' && o_state.o_zoom.s_resample !== 'pixelated'){
-        o_state.o_zoom.s_resample = 'interpolated';
-    }
-    // the component caps this to whatever the current window can show
-    o_state.o_zoom.n_scl_x__mag = Math.min(Math.max(Number(o_state.o_zoom.n_scl_x__mag) || 380, 140), 8000);
 
     o_state.o_hardware_crop = f_get_json('o_hardware_crop', {}) || {};
 
@@ -1167,7 +1143,7 @@ o_app.component('o_component__scale', o_component__scale);
 o_app.component('o_component__focus_step', o_component__focus_step);
 o_app.component('o_component__focus', o_component__focus);
 o_app.component('o_component__focus_stack', o_component__focus_stack);
-o_app.component('o_component__zoom', o_component__zoom);
+o_app.component('o_component__zoom_live', o_component__zoom_live);
 o_app.component('o_component__record', o_component__record);
 o_app.component('o_component__recording_library', o_component__recording_library);
 o_app.component('o_component__video', o_component__video);

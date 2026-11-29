@@ -1,7 +1,7 @@
 import { f_n_motor__axis, o_state, f_save_calibration, f_save_setting__debounced, f_send_wsmsg_with_response } from './index.js';
 import { f_o_wsmsg } from './constructors.module.js';
 import { f_save_image } from './o_capture.module.js';
-import { f_o_camera_geometry, f_el_camera_frame, f_o_camera_geometry_snapshot, f_b_camera_geometry_matches, f_o_video_rect } from './camera_frame.module.js';
+import { f_o_camera_geometry, f_el_camera_frame, f_o_camera_geometry_snapshot, f_b_camera_geometry_matches, f_o_video_rect, f_o_box__layout } from './camera_frame.module.js';
 import {
     N_PX__LINE_MIN, f_n_um__known, f_n_px__distance, f_n_px__path, f_o_scale, f_n_pct__error, f_s_viewbox__line,
     f_o_point__camera, f_o_point__window, f_s_number, f_s_length, f_n_um__grid, f_o_ruler, a_o_size_reference,
@@ -249,7 +249,7 @@ let o_component__scale = {
                         </pattern>
                     </defs>
                     <rect class="size-grid" :x="o_view.o_rect.n_x" :y="o_view.o_rect.n_y" :width="o_view.o_rect.n_scl_x" :height="o_view.o_rect.n_scl_y" fill="url(#size-grid-pattern)" />
-                    <text class="size-text size-text--end" :x="o_view.o_rect.n_x + o_view.o_rect.n_scl_x - 10" :y="o_view.o_rect.n_y + o_view.o_rect.n_scl_y - 10">grid {{ f_s_length(o_grid.n_um) }}</text>
+                    <text class="size-text size-text--end" :x="o_rect__visible.n_x + o_rect__visible.n_scl_x - 10" :y="o_rect__visible.n_y + o_rect__visible.n_scl_y - 10">grid {{ f_s_length(o_grid.n_um) }}</text>
                 </template>
                 <g v-if="o_object" class="size-object size-draggable" :transform="'translate(' + o_object.n_x + ' ' + o_object.n_y + ')'"
                     @pointerdown="f_on_reference_down($event, 'object')" @pointermove="f_on_reference_move" @pointerup="f_on_reference_up" @pointercancel="f_on_reference_up">
@@ -411,8 +411,26 @@ let o_component__scale = {
             // read the reactive camera size so a new resolution recalculates the box
             o_state.o_camera?.n_width;
             o_state.o_camera?.n_height;
+            // the live image zoom moves the box without a layout change
+            o_state.o_zoom__live?.n_scl;
+            o_state.o_zoom__live?.n_x_nor__center;
+            o_state.o_zoom__live?.n_y_nor__center;
             if (!o_state.b_streaming__webcam || !(this.b_window || this.b_reference)) return null;
             return this.f_o_view__now();
+        },
+        // the part of that box that is on screen: smaller than the box while zoomed,
+        // when the image is larger than the box the image layers are shown in
+        o_rect__visible: function() {
+            let o_rect = this.o_view?.o_rect;
+            if (!o_rect) return null;
+            let o_box = f_o_box__layout(document.getElementById('webcamVideo')) || { n_x: 0, n_y: 0, n_scl_x: window.innerWidth, n_scl_y: window.innerHeight };
+            let n_x = Math.max(o_box.n_x, o_rect.n_x);
+            let n_y = Math.max(o_box.n_y, o_rect.n_y);
+            return {
+                n_x: n_x, n_y: n_y,
+                n_scl_x: Math.max(0, Math.min(o_box.n_x + o_box.n_scl_x, o_rect.n_x + o_rect.n_scl_x) - n_x),
+                n_scl_y: Math.max(0, Math.min(o_box.n_y + o_box.n_scl_y, o_rect.n_y + o_rect.n_scl_y) - n_y),
+            };
         },
         s_key__camera: function() {
             return this.o_view ? this.o_view.n_scl_x + 'x' + this.o_view.n_scl_y : '';
@@ -538,9 +556,11 @@ let o_component__scale = {
             let o_view = this.o_view;
             let n_px__per_um = this.n_px__per_um__window;
             if (!this.o_size.b_ruler || !n_px__per_um) return null;
-            let o_ruler = f_o_ruler(o_view.o_rect.n_scl_x, n_px__per_um);
+            // sized to what is on screen, so a zoomed image does not get a ruler wider than the window
+            let o_ruler = f_o_ruler(this.o_rect__visible.n_scl_x, n_px__per_um);
             if (!o_ruler) return null;
             let o_rect = o_view.o_rect;
+            let o_rect__visible = this.o_rect__visible;
             let f_n_clamp = function(n, n_min, n_max) { return Math.min(Math.max(n, n_min), Math.max(n_min, n_max)); };
             let s_path = 'M0 0H' + o_ruler.n_px;
             for (let n_idx = 0; n_idx <= o_ruler.n_cnt__tick; n_idx++) {
@@ -550,8 +570,8 @@ let o_component__scale = {
             }
             return {
                 n_um: o_ruler.n_um, n_px: o_ruler.n_px, s_path: s_path,
-                n_x: f_n_clamp(o_rect.n_x + this.o_size.o_pos__ruler.n_x * o_rect.n_scl_x, o_rect.n_x + 8, o_rect.n_x + o_rect.n_scl_x - o_ruler.n_px - 8),
-                n_y: f_n_clamp(o_rect.n_y + this.o_size.o_pos__ruler.n_y * o_rect.n_scl_y, o_rect.n_y + 30, o_rect.n_y + o_rect.n_scl_y - 8),
+                n_x: f_n_clamp(o_rect.n_x + this.o_size.o_pos__ruler.n_x * o_rect.n_scl_x, o_rect__visible.n_x + 8, o_rect__visible.n_x + o_rect__visible.n_scl_x - o_ruler.n_px - 8),
+                n_y: f_n_clamp(o_rect.n_y + this.o_size.o_pos__ruler.n_y * o_rect.n_scl_y, o_rect__visible.n_y + 30, o_rect__visible.n_y + o_rect__visible.n_scl_y - 8),
             };
         },
         o_reference__selected: function() {

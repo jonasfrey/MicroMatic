@@ -22,7 +22,7 @@ rectangle or the full frame.
 native-pixel image source. The crop precedes flat-field correction, filters,
 histograms, autofocus, motion analysis, scan/stack capture, map localization,
 training and raw/processed recordings. The USB track remains available for
-hardware controls and fresh-frame timestamps. Digital zoom and training ROIs
+hardware controls and fresh-frame timestamps. The live image zoom and training ROIs
 are relative to the cropped image. Scan coverage uses its reduced dimensions;
 pixel-to-motor scale is unchanged.
 

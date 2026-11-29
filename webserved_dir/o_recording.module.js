@@ -1,4 +1,5 @@
-import { f_o_camera_geometry, f_el_camera_frame } from './camera_frame.module.js';
+import { f_o_camera_geometry, f_el_camera_frame, f_o_box__layout } from './camera_frame.module.js';
+import { f_o_roi__zoom_live } from './zoom_live.module.js';
 import {
     o_state,
     f_send_esp_move_step,
@@ -86,6 +87,14 @@ let f_o_config__default = function() {
     };
 };
 
+// crop of a recording = the zoomed view of the live image, in camera px; null = whole frame
+let f_o_roi__recording = function() {
+    let o_geometry = f_o_camera_geometry();
+    let o_box = f_o_box__layout(document.getElementById('webcamVideo'));
+    if(!o_box) return null;
+    return f_o_roi__zoom_live(o_state.o_zoom__live, o_box, o_geometry.n_scl_x, o_geometry.n_scl_y);
+};
+
 // bytes a run is expected to write (rough, shown before start)
 let f_n_sz__estimate = function(o_config, n_scl_x, n_scl_y) {
     let n_px = Math.max(1, n_scl_x * n_scl_y);
@@ -146,11 +155,15 @@ let f_o_recording_preflight = async function(o_config) {
     if(o_state.o_camera.b_active && o_state.o_camera.s_mode__exposure !== 'manual'){
         a_s_warn.push('camera exposure is not manual — brightness may drift');
     }
+    let o_roi = o_config.b_roi ? f_o_roi__recording() : null;
+    if(o_config.b_roi && !o_roi){
+        a_s_warn.push('crop is on but the live image is not zoomed — the whole frame is saved');
+    }
     let n_scl_x = 0;
     let n_scl_y = 0;
-    if(o_config.b_roi && o_state.o_zoom.n_scl_x__roi > 0){
-        n_scl_x = o_state.o_zoom.n_scl_x__roi;
-        n_scl_y = o_state.o_zoom.n_scl_y__roi;
+    if(o_roi){
+        n_scl_x = o_roi.n_scl_x;
+        n_scl_y = o_roi.n_scl_y;
     } else {
         let el_video = document.getElementById('webcamVideo');
         n_scl_x = el_video ? f_o_camera_geometry(el_video).n_scl_x : 0;
@@ -518,12 +531,8 @@ let f_run_session = async function(o_run__session) {
                         continue;
                     }
 
-                    let o_roi = (o_config.b_roi && o_state.o_zoom.n_scl_x__roi > 0) ? {
-                        n_x: o_state.o_zoom.n_x__roi,
-                        n_y: o_state.o_zoom.n_y__roi,
-                        n_scl_x: o_state.o_zoom.n_scl_x__roi,
-                        n_scl_y: o_state.o_zoom.n_scl_y__roi,
-                    } : null;
+                    // fixed at the start: zooming during a run does not change the frame size
+                    let o_roi = (o_config.b_roi && o_run__session.o_manifest?.o_roi) || null;
                     let o_cap = await f_o_capture__frame({
                         o_roi: o_roi,
                         s_type: s_type,
@@ -707,12 +716,7 @@ let f_recording_start = async function(o_config, a_o_position) {
         b_autofocus: o_config.b_autofocus,
         b_position__all: o_config.b_position__all,
         b_roi: o_config.b_roi,
-        o_roi: o_config.b_roi ? {
-            n_x: o_state.o_zoom.n_x__roi,
-            n_y: o_state.o_zoom.n_y__roi,
-            n_scl_x: o_state.o_zoom.n_scl_x__roi,
-            n_scl_y: o_state.o_zoom.n_scl_y__roi,
-        } : null,
+        o_roi: o_config.b_roi ? f_o_roi__recording() : null,
         s_format: o_config.s_format,
         n_um__per_px: o_state.o_calibration.n_um__per_px || 0,
         o_camera: f_o_camera_snapshot(),
@@ -809,6 +813,7 @@ let f_recording_write_manifest__status = async function(s_path_folder, o_manifes
 
 export {
     f_o_config__default,
+    f_o_roi__recording,
     f_n_sz__estimate,
     f_o_recording_preflight,
     f_recording_lock_camera,

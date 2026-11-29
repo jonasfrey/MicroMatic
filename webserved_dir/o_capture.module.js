@@ -13,7 +13,7 @@ import { f_b_flat__matches, f_flat__apply } from './o_flatfield.module.js';
 //   n_quality  - jpeg quality, optional
 //   b_flash    - show the capture flash, default true
 //   o_roi      - optional crop in camera pixels: { n_x, n_y, n_scl_x, n_scl_y }
-//                (the digital-zoom region).  flat-field correction is skipped
+//                (the zoomed view of the live image).  flat-field correction is skipped
 //                for a crop: the flat frame is full-frame geometry.
 let f_o_capture__frame = function(o_opts) {
     o_opts = o_opts || {};

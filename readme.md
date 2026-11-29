@@ -253,30 +253,11 @@ that is 3-8 measurements instead of the 20 positions (at 2 frames each) the pane
 sweeps, and on a gently tilted slide it usually settles after 4. the search always
 ends on the position it decided on, not where the last probe left the motor.
 
-## digital zoom (`Zoom` panel)
-the `Zoom` button opens a floating magnifier window. hold `Ctrl` and drag a box on
-the live image and the region inside it is shown magnified in the window — a
-cheap way to read the pixels of a small detail without moving the stage or
-changing the objective.
-
-- the picked region is stored in camera pixels, so the frame stays on the same
-  spot when the browser window is resized.
-- the wheel over the preview window zooms in and out around the centre of the
-  region. with nothing picked yet the first scroll-in starts from the centre of
-  the frame.
-- drag inside the preview window to pan: the magnified picture follows the
-  pointer, so the picked region slides across the main image.
-- drag the window's corner (or use the `Preview` slider) to resize it. the
-  picture keeps the region's aspect ratio, so it is never stretched. there is no
-  fixed size cap — the preview grows until it fills the browser window.
-- `Resample` picks `interpolated` (smooth) or `pixelated` (nearest neighbour —
-  shows the real sensor pixels at a strong zoom).
-- move the window by its header. `Clear` drops the region, `Select area` arms a
-  plain drag for when no keyboard is at hand, `Esc` cancels while picking.
-
-while picking is armed the drag layer only then takes the pointer, so a plain
-drag on the image still jogs the stage; `Ctrl` + drag never jogs and does not
-fight `Mouse Jog`.
+## zoom of the live image
+scroll the mouse wheel on the live image to zoom in at the cursor, drag the image
+to pan. while zoomed, an overview in the bottom-right corner shows the whole frame
+and the part you are looking at. use and code:
+`docs/features/hgc_diplomarbeit/hgc_image_zoom/notes_mgc.md`.
 
 ## recording: time-lapse and video (`Record` / `Video` panels)
 two recording engines share one storage layout under `recordings/<session>/`
@@ -291,7 +272,7 @@ two recording engines share one storage layout under `recordings/<session>/`
 - **multi-position**: add the current stage position to a list and every
   timepoint visits all of them (settle delay after a move, coordinates recorded
   per frame);
-- optional **crop to the digital-zoom region** — record only what you zoomed;
+- optional **crop to the zoomed view** of the live image — record only what you zoomed;
 - the camera is **locked** (manual exposure / white balance) when a run starts;
 - frames are numbered PNGs (or jpg), timing is scheduled against absolute time so
   a slow frame never accumulates drift, and a frozen / black / blown frame is
@@ -427,7 +408,7 @@ Recordings using the processed-view source include the visible markers.
 
 ### Actions and input bindings
 
-The compact toolbar keeps capture, scan, focus, zoom, mouse movement, Stop,
+The compact toolbar keeps capture, scan, focus, mouse movement, Stop,
 camera selection and movement speeds within reach. Hover over an icon for its
 description. **Tools** groups the remaining panels by task. **Quick settings**
 (sliders icon) expands camera tuning, speed sliders, project/slide/map selection
@@ -438,7 +419,7 @@ The corner-frame icon enters or exits fullscreen.
 Open **Search actions** (magnifying glass) in the toolbar, or press **Ctrl+F** / **F3**. Search by
 name, category, description, or keyword; use arrow keys and Enter to invoke a
 result. **Capture Image** downloads the current camera frame (Ctrl+Shift+I or
-gamepad button 0 by default). F opens/closes Flat. Escape stops motors and cancels zoom selection.
+gamepad button 0 by default). F opens/closes Flat. Escape stops motors.
 
 Enable **Edit bindings** to select an action and add keyboard chords or gamepad
 buttons/axes (indices are zero-based; D-pad buttons are 12–15 on standard pads,
