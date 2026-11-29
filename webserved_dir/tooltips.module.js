@@ -1,6 +1,9 @@
-// One immediate tooltip for pointer and keyboard users, kept inside the viewport.
+// One tooltip for pointer and keyboard users, kept inside the viewport.
 // Sources: data-tooltip (preferred) or a plain title attribute. A first line
 // followed by a line break is shown as the heading of the tooltip.
+// Under the mouse it waits n_ms__delay, so passing over buttons stays quiet;
+// keyboard focus shows it at once.
+export const n_ms__delay = 333;
 export function f_install_tooltips(o_document = document) {
     const o_window = o_document.defaultView;
     const el_tip = o_document.createElement('div');
@@ -13,7 +16,9 @@ export function f_install_tooltips(o_document = document) {
     let el_source;
     let s_description;
     let s_title__stashed = null;
+    let n_id__timeout = 0;
     function f_hide() {
+        o_window.clearTimeout(n_id__timeout);
         if (el_owner) {
             if (s_description === null) el_owner.removeAttribute('aria-describedby');
             else el_owner.setAttribute('aria-describedby', s_description);
@@ -41,7 +46,8 @@ export function f_install_tooltips(o_document = document) {
         const el = event.target.closest?.('[data-tooltip], [title]');
         const s_text = el?.dataset.tooltip || el?.getAttribute('title');
         if (!s_text || el.closest('svg')) return f_hide();
-        if (el === el_source && !el_tip.hidden) return;
+        // Already shown, or waiting to be shown, for this element.
+        if (el === el_source) return;
         f_hide();
         el_source = el;
         // The styled tooltip replaces the delayed native one while it is shown.
@@ -53,8 +59,13 @@ export function f_install_tooltips(o_document = document) {
         s_description = el_owner.getAttribute('aria-describedby');
         el_owner.setAttribute('aria-describedby', [s_description, el_tip.id].filter(Boolean).join(' '));
         f_render(s_text);
+        if (event.type === 'pointerover') n_id__timeout = o_window.setTimeout(f_place, n_ms__delay);
+        else f_place();
+    }
+    function f_place() {
+        if (!el_source?.isConnected) return f_hide();
         el_tip.hidden = false;
-        const rect = el.getBoundingClientRect();
+        const rect = el_source.getBoundingClientRect();
         const tip = el_tip.getBoundingClientRect();
         el_tip.style.left = Math.max(8, Math.min(rect.left, o_window.innerWidth - tip.width - 8)) + 'px';
         el_tip.style.top = Math.max(8, rect.bottom + tip.height + 8 <= o_window.innerHeight

@@ -53,6 +53,7 @@ for (const width of [1440, 800, 360, 320]) Deno.test(`compact toolbar actions an
             import {f_install_control_catalog, f_a_control_results, f_reveal_control} from './control_catalog.module.js';
             import {f_a_control_effects} from './control_effects.module.js';
             import {f_save_setting__debounced} from './index.js';
+            import {n_ms__delay} from './tooltips.module.js';
             const check = (ok, message) => { if (!ok) throw Error(message); };
             const errors = [];
             const tick = async () => { await nextTick(); await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))); await new Promise(resolve => setTimeout(resolve, 20)); check(!errors.length, errors.join('\\n')); };
@@ -177,7 +178,9 @@ for (const width of [1440, 800, 360, 320]) Deno.test(`compact toolbar actions an
                 check(o_state.o_panel_visibility.setup, 'Setup stays open during flashing'); o_state.b_flashing = false;
                 const camera = document.querySelector('.toolbar-camera-select').parentElement;
                 camera.dispatchEvent(new PointerEvent('pointerover', {bubbles:true}));
-                check(!document.querySelector('.ui-tooltip').hidden && document.querySelector('.ui-tooltip').textContent.includes('Microscope camera'), 'Camera tooltip appears immediately with full name');
+                check(document.querySelector('.ui-tooltip').hidden, 'Camera tooltip waits under the mouse');
+                await new Promise(resolve => setTimeout(resolve, n_ms__delay));
+                check(!document.querySelector('.ui-tooltip').hidden && document.querySelector('.ui-tooltip').textContent.includes('Microscope camera'), 'Camera tooltip appears after the delay with full name');
                 document.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape'}));
                 check(document.querySelector('.ui-tooltip').hidden, 'Escape dismisses tooltip');
                 app.unmount();
