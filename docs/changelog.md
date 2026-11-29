@@ -5,6 +5,9 @@ from commit messages; commits titled only "updates" are not listed (see `git log
 
 ## 2026-11-29
 
+**About in All tools**
+- About moved from the first entry to the bottom right corner of All tools, after the other groups: it matters least.
+
 **Tooltip delay**
 - Under the mouse a tooltip appears after 333 ms, so passing over buttons stays quiet; moving away before cancels it. Keyboard focus still shows it at once.
 
