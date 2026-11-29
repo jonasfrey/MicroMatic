@@ -5,6 +5,9 @@ from commit messages; commits titled only "updates" are not listed (see `git log
 
 ## 2026-11-29
 
+**Window icons without colour**
+- The icon in the head of a window, and of the docked ML Training window, has the colour of the title instead of the colour of an axis: a coloured one distracts.
+
 **About in All tools**
 - About moved from the first entry to the bottom right corner of All tools, after the other groups: it matters least.
 
