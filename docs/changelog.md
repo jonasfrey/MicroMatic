@@ -5,6 +5,9 @@ from commit messages; commits titled only "updates" are not listed (see `git log
 
 ## 2026-11-29
 
+**Tooltip delay**
+- Under the mouse a tooltip appears after 333 ms, so passing over buttons stays quiet; moving away before cancels it. Keyboard focus still shows it at once.
+
 **Icon of the MicroMatic entry**
 - The entry in the application menu and on the desktop shows the logo of MicroMatic in the colours of the visual identity instead of the old Lux mark. `deno task install` makes it from `webserved_dir/visual_identity/` (`launcher/icon_micromatic.svg`, not in git) and makes it again when the logo or the colours have changed; `launcher/icon_lux.svg` is gone.
 
