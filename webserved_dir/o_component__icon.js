@@ -61,7 +61,9 @@ const o_path = {
     image: 'M3 5h18v14H3z M3 16l5-5 4 4 3-3 6 6 M16 9.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0',
     play: 'M7 4l13 8-13 8z',
     ml: 'M3 3h18v18H3z M6.5 9.5l2.5-3 3 1-.5 3.5-3 1z M14.5 7.5h3.5v4h-3.5z M7 15h6v3H7z',
-    // after 04_Entwicklung/Konzept/UI/svg/ml_brain_gear_mgc.svg of the diploma thesis: half a brain, half a gear
+    // a model. draft after the brain of the drawing 2026-11-29-pda_ui_mockup_ml_training_v2: both halves of the brain of ml_brain_gear
+    brain: 'M12 3.5A3.2 3.2 0 0 0 7.4 6.3A3.3 3.3 0 0 0 5.4 12A3.6 3.6 0 0 0 7 18.6A3.2 3.2 0 0 0 12 20.5A3.2 3.2 0 0 0 17 18.6A3.6 3.6 0 0 0 18.6 12A3.3 3.3 0 0 0 16.6 6.3A3.2 3.2 0 0 0 12 3.5Z M12 3.5v17 M12 9H9.3v1.7 M12 14.5h2.7v-1.7',
+    // after 04_Entwicklung/Konzept/UI/icons/svg/ml_brain_gear_mgc.svg of the diploma thesis: half a brain, half a gear
     ml_brain_gear: 'M12 3.5A3.2 3.2 0 0 0 7.4 6.3A3.3 3.3 0 0 0 5.4 12A3.6 3.6 0 0 0 7 18.6A3.2 3.2 0 0 0 12 20.5Z M12 3.5A8.5 8.5 0 0 1 13.11 3.57L13.3 5.63A6.5 6.5 0 0 1 15.59 6.58L17.17 5.26A8.5 8.5 0 0 1 18.74 6.83L17.42 8.41A6.5 6.5 0 0 1 18.37 10.7L20.43 10.89A8.5 8.5 0 0 1 20.43 13.11L18.37 13.3A6.5 6.5 0 0 1 17.42 15.59L18.74 17.17A8.5 8.5 0 0 1 17.17 18.74L15.59 17.42A6.5 6.5 0 0 1 13.3 18.37L13.11 20.43A8.5 8.5 0 0 1 12 20.5 M12 8.5a3.5 3.5 0 0 1 0 7',
     user: 'M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M6.5 21v-1.5a5.5 5.5 0 0 1 11 0V21',
     organisation: 'M3 21V10h9V3h9v18z M12 10v11 M5.75 14h3.5v3.5h-3.5z M14.75 6.5h3.5v3.5h-3.5z M14.75 14h3.5v3.5h-3.5z',
@@ -76,7 +78,7 @@ const o_path = {
     pause: 'M7 4v16 M17 4v16',
     trash: 'M3 3.5h18v3H3z M5 6.5l1.5 14h11L19 6.5 M9 10v7 M12 10v7 M15 10v7',
     download: 'M12 3v12 M7 10l5 5 5-5 M4 20h16',
-    // after 04_Entwicklung/Konzept/UI/svg/capture_image_mgc.svg of the diploma thesis: a picture with an arrow down.
+    // after 04_Entwicklung/Konzept/UI/icons/svg/capture_image_mgc.svg of the diploma thesis: a picture with an arrow down.
     // the camera pictogram stands for the camera itself, not for taking an image.
     capture_image: 'M12 19H3V5h16v6 M3 16l5-5 5 5 M15.5 9a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0 M19 14v8 M15.5 18.5L19 22l3.5-3.5',
     plus: 'M12 5v14 M5 12h14',

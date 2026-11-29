@@ -22,6 +22,13 @@ import { f_b_camera_geometry_matches } from './camera_frame.module.js';
 import { f_v_response__dataserver, f_s_url__dataserver, f_s_token, f_set_token, f_set_on_session_lost } from './dataserver_client.module.js';
 import { f_set_view_hold, f_v_command__own } from './view_hold.module.js';
 import { f_s_name__microscope, f_s_name__objective } from './microscope.module.js';
+import {
+    f_n_cnt__focus_layer,
+    f_n_step__focus_layer,
+    f_n_idx__focus_layer__center,
+    f_a_n_step__focus_layer,
+    f_o_image__of_capture,
+} from './ml_focus_layer.module.js';
 
 let N_MS__SAVE_DELAY = 300;
 let N_MS__STATUS_INTERVAL = 10000;
@@ -29,11 +36,12 @@ let N_MS__JOB_INTERVAL = 1500;
 let N_BYTE__FREE_WARN = 5 * 1024 * 1024 * 1024;
 let N_BYTE__FREE_MIN = 1024 * 1024 * 1024;
 let N_PX__THUMBNAIL = 320;
-// focus points: the focus motor moves gently and the image settles before it is taken
-let N_CNT__FOCUS_MAX = 9;
+// focus layers: the focus motor moves gently and the image settles before it is taken
 let N_RPM__FOCUS = 6;
 let N_MS__FOCUS_TIMEOUT = 30000;
 let N_MS__FOCUS_SETTLE = 350;
+// how long "preview" stays on a focus layer
+let N_MS__FOCUS_PREVIEW = 900;
 let N_MS__REST_TIMEOUT = 3000;
 
 let o_ml = reactive({
@@ -59,31 +67,26 @@ let o_ml = reactive({
     // the slides the data server knows, each with o_image__last (see f_refresh_slide_list)
     a_o_slide__server: [],
     n_id__class__active: 0,
-    // the still image on the stage: a stored image (o_image). without one the
-    // stage shows the live image.
+    // the stored image on the stage (o_image). without one the stage shows the
+    // live image: boxes are drawn on a stored image only.
     b_still: false,
     s_url__still: '',
     n_scl_x__still: 0,
     n_scl_y__still: 0,
     o_image: null,
-    // the boxes on the stage. with o_image they belong to that stored image and
-    // are saved as they change. without it they are drawn on what the camera
-    // shows and wait for "capture".
+    // the boxes of the stored image on the stage. they are saved as they change.
     a_o_bbox: [],
-    // the boxes of the camera image, set aside while a stored image is on the stage
-    a_o_bbox__parked: [],
     // the box in edit mode, -1 for none
     n_idx__bbox__selected: -1,
-    // the question whether the field of view may be left is open
-    b_ask__leave: false,
-    // focus points: z positions in motor steps, null while a point is not set.
-    // with one point the image is taken where the focus is.
-    n_cnt__focus: 1,
-    a_n_step__focus: [null],
-    // a capture that takes several images and is running: { n_idx, n_cnt, b_return, b_cancel },
-    // null otherwise. n_idx: the focus point whose image is being taken. b_return: the
-    // focus goes back to where it was. b_cancel: it was asked to stop.
-    o_progress__capture: null,
+    // n_id of the images "capture" took last, as long as none of them has a box
+    // and nobody has said that they are meant to have none
+    a_n_id__image__fresh: [],
+    // the question whether an image is wanted without a box is open
+    b_ask__empty: false,
+    // the focus motor visits the focus layers, for a capture or for their preview:
+    // { n_idx, n_cnt, b_preview, b_return, b_cancel }, null otherwise. n_idx: the layer
+    // the focus is on. b_return: the focus goes back to where it was. b_cancel: it was asked to stop.
+    o_progress__focus: null,
     s_status__save: '',          // '' | 'saving' | 'saved' | 'error'
     // what the model found on what the stage shows: on the stored image, or on the
     // camera image as it was when "detect objects" was clicked. on the camera image it
@@ -94,7 +97,8 @@ let o_ml = reactive({
     s_activity: '',
     s_error: '',
     o_job: null,
-    b_library: false,
+    // { n_cnt__image, n_byte }: what an export of the dataset holds right now, null while that is not known
+    o_export: null,
     // n_id of an image -> object url of its thumbnail
     o_s_url__thumbnail: {},
 });
@@ -205,7 +209,7 @@ let f_o_metadata__now = function(){
 // µm per px and px per step are no reason: an image is stored without the values that are not measured
 let f_a_s_reason__capture = function(){
     let a_s_reason = [];
-    if(o_ml.o_image) a_s_reason.push('A stored image is shown. Go back to the live image first.');
+    if(o_ml.o_image) a_s_reason.push('A stored image is shown. Close it first: an image is taken from the live image.');
     if(!o_ml.o_person) a_s_reason.push('Log in first.');
     if(!f_o_dataset__current()) a_s_reason.push('Select or create a dataset.');
     if(!o_state.b_streaming__webcam) a_s_reason.push('Select a camera in the top bar.');
@@ -213,11 +217,7 @@ let f_a_s_reason__capture = function(){
     if(f_s_name__microscope() === '') a_s_reason.push('Choose the microscope in the top bar.');
     if(f_s_name__objective() === '') a_s_reason.push('Choose the objective in the top bar.');
     if(o_ml.n_byte__free !== null && o_ml.n_byte__free < N_BYTE__FREE_MIN) a_s_reason.push('The disk of the data server is full.');
-    if(o_ml.n_cnt__focus > 1){
-        if(f_n_step__focus() === null) a_s_reason.push('Focus points need the Z motor. Connect the microcontroller.');
-        let n_idx = o_ml.a_n_step__focus.slice(0, o_ml.n_cnt__focus).indexOf(null);
-        if(n_idx !== -1) a_s_reason.push('Set focus point ' + (n_idx + 1) + '.');
-    }
+    if(f_a_n_step__focus_layer__config().length > 1 && f_n_step__focus() === null) a_s_reason.push('Focus layers need the Z motor. Connect the microcontroller.');
     return a_s_reason;
 };
 
@@ -250,7 +250,7 @@ let f_clear_session = function(){
     o_ml.a_o_model_base = [];
     o_ml.a_o_slide__server = [];
     o_ml.o_job = null;
-    o_ml.b_library = false;
+    o_ml.o_export = null;
     f_clear_stage();
     f_clear_thumbnail();
 };
@@ -406,6 +406,8 @@ let f_rename_slide = async function(o_slide, s_name){
             let o_slide__server = (await f_v_api('GET', '/api/slide')).a_o_slide
                 .find(function(o){ return o.s_name.toLowerCase() === s_name__lower; });
             if(o_slide__server) await f_v_api('PUT', `/api/slide/${o_slide__server.n_id}`, { v_json: { s_name } });
+            // the export of the dataset names the slide of every image
+            f_refresh_export();
         }
         let o_slide__saved = await f_o_row__local(['update', 'a_o_slide', o_slide, { s_name }]);
         let n_idx = o_state.a_o_slide.findIndex(function(o){ return o.n_id === o_slide.n_id; });
@@ -447,6 +449,7 @@ let f_select_dataset__now = async function(n_id__dataset){
     f_save_config();
     o_ml.a_o_class = [];
     o_ml.a_o_image = [];
+    o_ml.o_export = null;
     o_ml.n_id__class__active = 0;
     if(!n_id__dataset) return;
     let [o_dataset, o_image] = await Promise.all([
@@ -456,6 +459,7 @@ let f_select_dataset__now = async function(n_id__dataset){
     o_ml.a_o_class = o_dataset.a_o_class;
     o_ml.a_o_image = o_image.a_o_image;
     o_ml.n_id__class__active = o_ml.a_o_class.length ? o_ml.a_o_class[0].n_id : 0;
+    f_refresh_export();
 };
 
 let f_select_dataset = async function(n_id__dataset){
@@ -488,6 +492,7 @@ let f_rename_dataset = async function(o_dataset, s_name){
     return await f_b_run('save', 'Renaming the dataset', async function(){
         await f_v_api('PUT', `/api/dataset/${o_dataset.n_id}`, { v_json: { s_name } });
         await f_refresh_dataset_list();
+        f_refresh_export();
     });
 };
 
@@ -516,14 +521,19 @@ let f_create_class = async function(s_name){
         let o_class = await f_v_api('POST', `/api/dataset/${o_dataset.n_id}/class`, { v_json: { s_name } });
         o_ml.a_o_class.push(o_class);
         o_ml.n_id__class__active = o_class.n_id;
+        f_refresh_export();
     });
 };
 
-// the boxes of a class as far as they are known here: on the stored images and on the camera image
+// the boxes of a class as far as they are known here: on the stored images, and on
+// the stage, where the boxes of its image may be newer than in the list
 let f_n_cnt__bbox__of_class = function(o_class){
     let f_b_of_class = function(o_bbox){ return o_bbox.n_o_class_n_id === o_class.n_id; };
-    let n_cnt = f_a_o_bbox__camera().filter(f_b_of_class).length;
-    for(let o_image of o_ml.a_o_image) n_cnt += (o_image.a_o_bbox || []).filter(f_b_of_class).length;
+    let n_cnt = 0;
+    for(let o_image of o_ml.a_o_image){
+        let b_stage = !!o_ml.o_image && o_ml.o_image.n_id === o_image.n_id;
+        n_cnt += (b_stage ? o_ml.a_o_bbox : (o_image.a_o_bbox || [])).filter(f_b_of_class).length;
+    }
     return n_cnt;
 };
 
@@ -534,6 +544,7 @@ let f_update_class = async function(o_class, o_change){
     return await f_b_run('save', 'Changing the class', async function(){
         let o_class__saved = await f_v_api('PUT', `/api/dataset/${o_dataset.n_id}/class/${o_class.n_id}`, { v_json: o_change });
         Object.assign(o_class, o_class__saved);
+        f_refresh_export();
     });
 };
 
@@ -560,8 +571,8 @@ let f_delete_class = async function(o_class, f_b_confirm){
             o_image.a_o_bbox = o_image.a_o_bbox.filter(function(o_bbox){ return o_bbox.n_o_class_n_id !== o_class.n_id; });
         }
         o_ml.a_o_bbox = o_ml.a_o_bbox.filter(function(o_bbox){ return o_bbox.n_o_class_n_id !== o_class.n_id; });
-        o_ml.a_o_bbox__parked = o_ml.a_o_bbox__parked.filter(function(o_bbox){ return o_bbox.n_o_class_n_id !== o_class.n_id; });
         o_ml.n_idx__bbox__selected = -1;
+        f_refresh_export();
     });
 };
 
@@ -574,23 +585,16 @@ let f_reorder_class = async function(a_o_class){
     let b_done = await f_b_run('save', 'Changing the order of the classes', async function(){
         let a_n_id = a_o_class.map(function(o_class){ return o_class.n_id; });
         o_ml.a_o_class = (await f_v_api('PUT', `/api/dataset/${o_dataset.n_id}/class`, { v_json: { a_n_id } })).a_o_class;
+        f_refresh_export();
     });
     if(!b_done) o_ml.a_o_class = a_o_class__before;
     return b_done;
 };
 
 // ─── Field of view ──────────────────────────────────────────────────
-// Boxes drawn on the camera image belong to what the camera shows right now.
-// They hold the field of view: X and Y stay where they are until "capture"
-// has stored the boxes or they are given up.
-
-let f_a_o_bbox__camera = function(){
-    return o_ml.o_image ? o_ml.a_o_bbox__parked : o_ml.a_o_bbox;
-};
-
-let f_b_view__held = function(){
-    return f_a_o_bbox__camera().length > 0;
-};
+// What the model found on the camera image belongs to what the camera shows
+// right now: it goes as soon as X or Y moves. While the focus motor visits
+// the focus layers no motor is moved by hand.
 
 // counts every time X or Y is sent on its way
 let n_rev__view = 0;
@@ -612,26 +616,14 @@ let f_b_view__moving = function(){
 };
 
 f_set_view_hold({
-    f_b_active: f_b_view__held,
+    // nothing is drawn on the camera image: X and Y are never held
+    f_b_active: function(){ return false; },
     f_on_leave: f_leave_view,
-    // while one image after the other is taken no motor is moved by hand
-    f_b_busy: function(){ return o_ml.o_progress__capture !== null; },
-    // a move of X or Y was refused: ask whether the boxes may go
-    f_on_refused: function(){ o_ml.b_ask__leave = true; },
+    f_b_busy: function(){ return o_ml.o_progress__focus !== null; },
+    f_on_refused: function(){},
 });
 
-// give up the boxes on the camera image; X and Y are free again
-let f_discard_bbox__camera = function(){
-    if(o_ml.o_image){
-        o_ml.a_o_bbox__parked = [];
-    } else {
-        o_ml.a_o_bbox = [];
-        o_ml.n_idx__bbox__selected = -1;
-    }
-    o_ml.b_ask__leave = false;
-};
-
-// ─── Still image on the stage ───────────────────────────────────────
+// ─── Stored image on the stage ──────────────────────────────────────
 
 let f_o_bbox__for_server = function(o_bbox){
     return {
@@ -658,41 +650,39 @@ let f_replace_image__in_list = function(o_image){
 // o_image: row of the data server, o_blob: its image file
 let f_show_still = function(o_image, o_blob){
     if(o_ml.s_url__still) URL.revokeObjectURL(o_ml.s_url__still);
-    // the boxes of the camera image wait while a stored image is looked at
-    let a_o_bbox__camera = f_a_o_bbox__camera();
     o_blob__still = o_blob;
     o_ml.s_url__still = URL.createObjectURL(o_blob);
     o_ml.n_scl_x__still = o_image.n_scl_x;
     o_ml.n_scl_y__still = o_image.n_scl_y;
     o_ml.o_image = o_image;
     o_ml.a_o_bbox = o_image.a_o_bbox.map(function(o_bbox){ return { ...o_bbox }; });
-    o_ml.a_o_bbox__parked = a_o_bbox__camera;
+    o_ml.a_o_prediction = [];
     o_ml.n_idx__bbox__selected = -1;
     o_ml.s_status__save = '';
     o_ml.b_still = true;
 };
 
-// back to the live image, with the boxes that were drawn on the camera image
+// back to the live image
 let f_close_still__now = function(){
     clearTimeout(n_id__timeout__save);
     b_dirty__bbox = false;
-    let a_o_bbox__camera = f_a_o_bbox__camera();
     if(o_ml.s_url__still) URL.revokeObjectURL(o_ml.s_url__still);
     o_blob__still = null;
     o_ml.b_still = false;
     o_ml.s_url__still = '';
     o_ml.o_image = null;
-    o_ml.a_o_bbox = a_o_bbox__camera;
-    o_ml.a_o_bbox__parked = [];
+    o_ml.a_o_bbox = [];
     o_ml.a_o_prediction = [];
     o_ml.n_idx__bbox__selected = -1;
     o_ml.s_status__save = '';
+    o_ml.b_ask__empty = false;
+    f_after__ask = null;
 };
 
-// nothing on the stage but the live image, and no box on it
+// nothing on the stage but the live image
 let f_clear_stage = function(){
     f_close_still__now();
-    f_discard_bbox__camera();
+    o_ml.a_n_id__image__fresh = [];
 };
 
 // back to the live image; boxes that are not saved yet are saved first
@@ -701,9 +691,51 @@ let f_close_still = async function(){
     f_close_still__now();
 };
 
+// ─── An image without a box ─────────────────────────────────────────
+// "capture" stores the image as it is and opens it, so that its boxes can be
+// drawn. An image that is left without a box is an example without objects:
+// whoever leaves it for the first time is asked whether that is meant.
+
+// what goes on once the question is answered with "keep"
+let f_after__ask = null;
+
+// the image on the stage was taken by the last capture, and no image of that capture has a box
+let f_b_image__fresh = function(){
+    let o_image = o_ml.o_image;
+    if(!o_image || !o_ml.a_n_id__image__fresh.includes(o_image.n_id) || o_ml.a_o_bbox.length > 0) return false;
+    return !o_ml.a_o_image.some(function(o){
+        return o.n_id !== o_image.n_id && o_ml.a_n_id__image__fresh.includes(o.n_id) && o.a_o_bbox.length > 0;
+    });
+};
+
+// f_then leaves the image on the stage. it runs at once, or once the question is answered with "keep".
+let f_leave_image = function(f_then){
+    if(!f_b_image__fresh()) return f_then();
+    f_after__ask = f_then;
+    o_ml.b_ask__empty = true;
+};
+
+// "keep": the image stays in the dataset without a box
+let f_keep_empty = function(){
+    let f_then = f_after__ask;
+    f_after__ask = null;
+    o_ml.b_ask__empty = false;
+    o_ml.a_n_id__image__fresh = [];
+    if(f_then) return f_then();
+};
+
+// "annotate": back to the image, to draw its boxes
+let f_annotate = function(){
+    f_after__ask = null;
+    o_ml.b_ask__empty = false;
+};
+
 // ─── Saving boxes ───────────────────────────────────────────────────
 // after every finished change the whole list of the image is sent, once the
-// hand has rested for N_MS__SAVE_DELAY
+// hand has rested for N_MS__SAVE_DELAY.
+// The image of a focus group: the data server creates a new box on the other
+// images of the group too, at the same place. A change or a removal stays
+// with the image on the stage.
 
 let n_id__timeout__save = 0;
 let b_dirty__bbox = false;
@@ -717,22 +749,30 @@ let f_save_bbox = function(){
         let o_dataset = f_o_dataset__current();
         if(!o_image || !o_dataset || !b_dirty__bbox) return;
         let n_rev = n_rev__bbox;
-        let a_o_bbox__sent = o_ml.a_o_bbox.map(f_o_bbox__for_server);
+        let a_o_bbox = [...o_ml.a_o_bbox];
+        let a_o_bbox__sent = a_o_bbox.map(f_o_bbox__for_server);
         o_ml.s_status__save = 'saving';
         try {
             let o_image__saved = await f_v_api('PUT', `/api/dataset/${o_dataset.n_id}/image/${o_image.n_id}`, { v_json: { a_o_bbox: a_o_bbox__sent } });
+            // the other images of its focus group that received the new boxes
+            let a_o_image__focus = o_image__saved.a_o_image__focus || [];
+            delete o_image__saved.a_o_image__focus;
             f_replace_image__in_list(o_image__saved);
+            for(let o_image__focus of a_o_image__focus) f_replace_image__in_list(o_image__focus);
+            f_refresh_export();
+            // new boxes received their ids in the order they were sent. a box keeps its id also
+            // when the list has changed again meanwhile: sent as new a second time, it would be
+            // created a second time on the other images of the focus group.
+            let a_n_id__sent = a_o_bbox__sent.map(function(o){ return o.n_id; });
+            let a_n_id__new = o_image__saved.a_o_bbox.map(function(o){ return o.n_id; })
+                .filter(function(n_id){ return !a_n_id__sent.includes(n_id); });
+            for(let o_bbox of a_o_bbox){
+                if(o_bbox.n_id === undefined || o_bbox.n_id === null) o_bbox.n_id = a_n_id__new.shift();
+            }
             if(!o_ml.o_image || o_ml.o_image.n_id !== o_image.n_id) return;
             if(n_rev !== n_rev__bbox){
                 // changed again while saving: the timer of that change saves the newer list
                 return;
-            }
-            // new boxes received their ids in the order they were sent
-            let a_n_id__sent = a_o_bbox__sent.map(function(o){ return o.n_id; });
-            let a_n_id__new = o_image__saved.a_o_bbox.map(function(o){ return o.n_id; })
-                .filter(function(n_id){ return !a_n_id__sent.includes(n_id); });
-            for(let o_bbox of o_ml.a_o_bbox){
-                if(o_bbox.n_id === undefined || o_bbox.n_id === null) o_bbox.n_id = a_n_id__new.shift();
             }
             b_dirty__bbox = false;
             o_ml.s_status__save = 'saved';
@@ -749,6 +789,8 @@ let f_save_bbox = function(){
 // call after every finished change of o_ml.a_o_bbox
 let f_bbox_changed = function(){
     if(!o_ml.o_image) return;
+    // the image has a box now: nobody has to be asked whether it is meant to have none
+    if(o_ml.a_o_bbox.length > 0 && o_ml.a_n_id__image__fresh.includes(o_ml.o_image.n_id)) o_ml.a_n_id__image__fresh = [];
     b_dirty__bbox = true;
     n_rev__bbox++;
     o_ml.s_status__save = 'saving';
@@ -794,9 +836,9 @@ let f_o_origin__ensured = async function(){
     return { o_slide, o_calibration };
 };
 
-// ─── Focus points ───────────────────────────────────────────────────
-// Several focus points on one field of view: "capture" then takes one image
-// at each of them, all with the same boxes.
+// ─── Focus layers ───────────────────────────────────────────────────
+// Several focus layers on one field of view: "capture" then takes one image
+// at each of them (ml_focus_layer.module.js).
 
 // position of the focus motor in steps, null while it is not known
 let f_n_step__focus = function(){
@@ -805,20 +847,9 @@ let f_n_step__focus = function(){
     return o_state.b_connected__esp && o_motor && Number.isSafeInteger(o_motor.n_position) ? o_motor.n_position : null;
 };
 
-let f_set_cnt__focus = function(n_cnt){
-    n_cnt = Math.min(Math.max(Math.round(Number(n_cnt)) || 1, 1), N_CNT__FOCUS_MAX);
-    o_ml.n_cnt__focus = n_cnt;
-    o_ml.a_n_step__focus = Array.from({ length: n_cnt }, function(_v, n_idx){ return o_ml.a_n_step__focus[n_idx] ?? null; });
-};
-
-// the focus as it is now becomes focus point n_idx
-let f_set_focus = function(n_idx){
-    o_ml.a_n_step__focus[n_idx] = f_n_step__focus();
-};
-
-// the focus points belong to one field of view: call when X or Y has moved
-let f_reset_focus = function(){
-    o_ml.a_n_step__focus = o_ml.a_n_step__focus.map(function(){ return null; });
+// where the focus layers lie as the window is set, in motor steps relative to where the focus stands
+let f_a_n_step__focus_layer__config = function(){
+    return f_a_n_step__focus_layer(f_n_cnt__focus_layer(o_state.o_ml_config.n_cnt__focus_layer), f_n_step__focus_layer(o_state.o_ml_config.n_step__focus_layer));
 };
 
 let f_move_focus = async function(n_step__target){
@@ -872,9 +903,76 @@ let f_rest_motor = function(){
 
 // ─── Capture ────────────────────────────────────────────────────────
 
-// one image with its boxes goes to the dataset, finished. an image without
-// its boxes would be a wrong example: when the boxes fail, the image goes too.
-let f_o_image__stored = async function(o_dataset, o_origin, o_blob, o_metadata, a_o_bbox){
+// the focus motor was asked to stop: it does not go on
+let f_check_cancel = function(){
+    let o_progress = o_ml.o_progress__focus;
+    if(o_progress && o_progress.b_cancel) throw new Error(o_progress.b_preview ? 'The preview was cancelled.' : 'The capture was cancelled.');
+};
+
+// stop a capture with several focus layers, or their preview. nothing of a capture is kept.
+let f_cancel_focus = function(){
+    let o_progress = o_ml.o_progress__focus;
+    if(!o_progress || o_progress.b_cancel || o_progress.b_return) return;
+    o_progress.b_cancel = true;
+    // the focus motor may be on its way to the next layer
+    let n_motor = f_n_motor__axis('z');
+    if(n_motor !== null) f_send_esp_stop(n_motor);
+};
+
+// the focus motor visits every focus layer and comes back to where it was: f_at_layer(n_idx)
+// is awaited on each. with one layer nothing moves. o_ml.o_progress__focus says how far it
+// is, no motor is moved by hand meanwhile, and f_cancel_focus stops it: the error it ends
+// with then has b_cancel.
+// a_n_step: where the layers lie, in motor steps relative to where the focus stands
+let f_visit_focus_layer = async function(a_n_step, b_preview, f_at_layer){
+    if(a_n_step.length === 1) return await f_at_layer(0);
+    o_ml.o_progress__focus = { n_idx: 0, n_cnt: a_n_step.length, b_preview, b_return: false, b_cancel: false };
+    let o_progress = o_ml.o_progress__focus;
+    let n_step__start = null;
+    try {
+        // a motor that is still running would blur the images and take the layers with it
+        await f_rest_motor();
+        n_step__start = f_n_step__focus();
+        if(n_step__start === null) throw new Error('The focus motor is not available. Connect the microcontroller.');
+        for(let n_idx = 0; n_idx < a_n_step.length; n_idx++){
+            f_check_cancel();
+            o_progress.n_idx = n_idx;
+            await f_move_focus(n_step__start + a_n_step[n_idx]);
+            await new Promise(function(f_resolve){ setTimeout(f_resolve, N_MS__FOCUS_SETTLE); });
+            f_check_cancel();
+            await f_at_layer(n_idx);
+        }
+        f_check_cancel();
+    } catch (o_error) {
+        // a focus move that was stopped by "cancel" ends with an error of its own
+        if(o_progress.b_cancel) o_error.b_cancel = true;
+        throw o_error;
+    } finally {
+        o_progress.b_return = true;
+        // the focus goes back to where it was, from where the motor stands now
+        if(n_step__start !== null) await f_rest_motor().then(function(){ return f_move_focus(n_step__start); }).catch(function(){});
+        o_ml.o_progress__focus = null;
+    }
+};
+
+// "preview" of the focus layers: the focus motor stays a moment on each of them, so
+// the live image shows what "capture" would take. nothing is stored.
+let f_preview_focus_layer = async function(){
+    return await f_b_run('preview', 'The preview of the focus layers', async function(){
+        if(f_n_step__focus() === null) throw new Error('Focus layers need the Z motor. Connect the microcontroller.');
+        try {
+            await f_visit_focus_layer(f_a_n_step__focus_layer__config(), true, function(){
+                return new Promise(function(f_resolve){ setTimeout(f_resolve, N_MS__FOCUS_PREVIEW); });
+            });
+        } catch (o_error) {
+            if(!o_error.b_cancel) throw o_error;
+        }
+    });
+};
+
+// one image goes to the dataset as it is: its boxes are drawn on the stored image.
+// o_focus: what places it in a focus group, {} for an image on its own
+let f_o_image__stored = async function(o_dataset, o_origin, o_blob, o_metadata, o_focus){
     let o_form = new FormData();
     o_form.set('image', o_blob, 'image.png');
     let o_blob__thumbnail = await f_o_blob__thumbnail(o_blob);
@@ -882,132 +980,112 @@ let f_o_image__stored = async function(o_dataset, o_origin, o_blob, o_metadata, 
     o_form.set('metadata', JSON.stringify({
         n_o_slide_n_id: o_origin.o_slide.n_id,
         n_o_calibration_n_id: o_origin.o_calibration.n_id,
+        // an image counts as soon as it is taken: whoever takes it sees to its boxes
+        b_done: true,
         ...o_metadata,
+        ...o_focus,
     }));
-    let s_path = `/api/dataset/${o_dataset.n_id}/image`;
-    let o_image = await f_v_api('POST', s_path, { o_form });
-    try {
-        return await f_v_api('PUT', `${s_path}/${o_image.n_id}`, { v_json: { a_o_bbox, b_done: true } });
-    } catch (o_error) {
-        try { await f_v_api('DELETE', `${s_path}/${o_image.n_id}`); } catch { /* reported with the error below */ }
-        throw o_error;
-    }
+    return await f_v_api('POST', `/api/dataset/${o_dataset.n_id}/image`, { o_form });
 };
 
-// a capture that takes several images was asked to stop: it does not go on
-let f_check_cancel = function(){
-    if(o_ml.o_progress__capture && o_ml.o_progress__capture.b_cancel) throw new Error('The capture was cancelled.');
-};
-
-// stop a capture that takes several images. nothing of it is kept, the boxes stay on the stage.
-let f_cancel_capture = function(){
-    let o_progress = o_ml.o_progress__capture;
-    if(!o_progress || o_progress.b_cancel || o_progress.b_return) return;
-    o_progress.b_cancel = true;
-    // the focus motor may be on its way to the next focus point
-    let n_motor = f_n_motor__axis('z');
-    if(n_motor !== null) f_send_esp_stop(n_motor);
-};
-
-// finish the annotation of what the camera shows: the camera image goes to
-// the dataset with the boxes drawn on it, one image for every focus point.
-// an image without a box is an example without objects.
-// with several focus points this takes a while: o_ml.o_progress__capture says
-// how far it is, no motor is moved by hand, and f_cancel_capture stops it.
+// the camera image goes to the dataset, one image for every focus layer; the
+// images of several layers form a focus group. then the image taken where the
+// focus stood opens, so that its boxes can be drawn.
+// with several layers this takes a while, see f_visit_focus_layer.
 let f_capture = async function(){
     let b_cancel = false;
     let b_done = await f_b_run('capture', 'Taking the image', async function(){
         let a_s_reason = f_a_s_reason__capture();
         if(a_s_reason.length) throw new Error(a_s_reason[0]);
         let o_dataset = f_o_dataset__current();
-        let a_o_bbox = o_ml.a_o_bbox.map(f_o_bbox__for_server);
-        let a_n_step__focus = o_ml.n_cnt__focus > 1 ? o_ml.a_n_step__focus.slice(0, o_ml.n_cnt__focus) : [null];
-        if(a_n_step__focus.length > 1) o_ml.o_progress__capture = { n_idx: 0, n_cnt: a_n_step__focus.length, b_return: false, b_cancel: false };
-        let o_progress = o_ml.o_progress__capture;
-        let n_step__start = null;
+        let a_n_step = f_a_n_step__focus_layer__config();
+        let n_step = f_n_step__focus_layer(o_state.o_ml_config.n_step__focus_layer);
         let s_path = `/api/dataset/${o_dataset.n_id}/image`;
-        let a_o_image = [];
+        // { o_image, o_blob } of every layer
+        let a_o_capture = [];
         try {
-            if(o_progress){
-                // a motor that is still running would blur the images and take the focus points with it
-                await f_rest_motor();
-                n_step__start = f_n_step__focus();
-            }
             let o_origin = await f_o_origin__ensured();
-            for(let n_idx = 0; n_idx < a_n_step__focus.length; n_idx++){
-                f_check_cancel();
-                if(o_progress) o_progress.n_idx = n_idx;
-                if(a_n_step__focus[n_idx] !== null){
-                    await f_move_focus(a_n_step__focus[n_idx]);
-                    await new Promise(function(f_resolve){ setTimeout(f_resolve, N_MS__FOCUS_SETTLE); });
-                    f_check_cancel();
-                }
+            await f_visit_focus_layer(a_n_step, false, async function(){
                 let o_metadata = f_o_metadata__now();
                 let o_blob = (await f_o_capture__frame({})).o_blob;
                 f_check_cancel();
-                a_o_image.push(await f_o_image__stored(o_dataset, o_origin, o_blob, o_metadata, a_o_bbox));
-            }
-            f_check_cancel();
+                // the first image of several opens their focus group, the others join it
+                let o_focus = {};
+                if(a_n_step.length > 1){
+                    o_focus = a_o_capture.length
+                        ? { n_o_focus_group_n_id: a_o_capture[0].o_image.n_o_focus_group_n_id }
+                        : { o_focus_group: { n_steps_z_layer: n_step } };
+                }
+                a_o_capture.push({ o_image: await f_o_image__stored(o_dataset, o_origin, o_blob, o_metadata, o_focus), o_blob });
+            });
         } catch (o_error) {
-            // all or nothing: the next try must not take the first focus points a second time
+            // all or nothing: the next try must not take the first layers a second time
             let n_cnt__left = 0;
-            for(let o_image of a_o_image){
+            for(let o_capture of a_o_capture){
                 try {
-                    await f_v_api('DELETE', `${s_path}/${o_image.n_id}`);
+                    await f_v_api('DELETE', `${s_path}/${o_capture.o_image.n_id}`);
                 } catch {
                     // the image stays in the dataset: the list shows it
-                    f_replace_image__in_list(o_image);
+                    f_replace_image__in_list(o_capture.o_image);
                     n_cnt__left++;
                 }
             }
-            // a focus move that was stopped by "cancel" ends with an error of its own
-            b_cancel = !!o_progress && o_progress.b_cancel;
+            b_cancel = !!o_error.b_cancel;
             if(!b_cancel) throw o_error;
             if(n_cnt__left > 0) throw new Error('The capture was cancelled, but ' + n_cnt__left + ' of its images could not be removed from the dataset. Delete them in the image list.');
-        } finally {
-            if(o_progress){
-                o_progress.b_return = true;
-                // the focus goes back to where it was, from where the motor stands now
-                if(n_step__start !== null) await f_rest_motor().then(function(){ return f_move_focus(n_step__start); }).catch(function(){});
-                o_ml.o_progress__capture = null;
-            }
         }
         if(b_cancel){
             o_state.a_o_toast.push(f_o_toast('Capture cancelled. No image was stored.', 'info', Date.now(), 5000));
             return;
         }
-        for(let o_image of a_o_image) f_replace_image__in_list(o_image);
-        // the boxes are stored: the field of view is free again
-        f_clear_stage();
+        for(let o_capture of a_o_capture) f_replace_image__in_list(o_capture.o_image);
+        f_refresh_export();
+        o_ml.a_n_id__image__fresh = a_o_capture.map(function(o_capture){ return o_capture.o_image.n_id; });
+        let o_capture__center = a_o_capture[f_n_idx__focus_layer__center(a_o_capture.length)];
+        f_show_still(o_capture__center.o_image, o_capture__center.o_blob);
     });
     return b_done && !b_cancel;
 };
 
+// ─── The stored images, one after the other ─────────────────────────
+
+// place of the image on the stage among the images of the dataset, -1 without one
+let f_n_idx__image = function(){
+    let o_image = o_ml.o_image;
+    return o_image ? o_ml.a_o_image.findIndex(function(o){ return o.n_id === o_image.n_id; }) : -1;
+};
+
 let f_open_image = async function(o_image){
     let o_dataset = f_o_dataset__current();
-    if(!o_dataset) return;
-    await f_b_run('load', 'Opening the image', async function(){
-        await f_save_bbox__now();
-        let { o_blob } = await f_v_api('GET', `/api/dataset/${o_dataset.n_id}/image/${o_image.n_id}/image.png`, { b_blob: true });
-        o_ml.a_o_prediction = [];
-        f_show_still(o_image, o_blob);
-        o_ml.b_library = false;
+    if(!o_dataset || (o_ml.o_image && o_ml.o_image.n_id === o_image.n_id)) return;
+    await f_leave_image(function(){
+        return f_b_run('load', 'Opening the image', async function(){
+            await f_save_bbox__now();
+            let { o_blob } = await f_v_api('GET', `/api/dataset/${o_dataset.n_id}/image/${o_image.n_id}/image.png`, { b_blob: true });
+            // saving the boxes of the image that is left may just have created boxes on this one, an image
+            // of the same focus group: it is shown as the list has it now, not as it was when it was clicked
+            f_show_still(o_ml.a_o_image.find(function(o){ return o.n_id === o_image.n_id; }) || o_image, o_blob);
+        });
     });
 };
 
-// b_done true: the annotation of the image on the stage is finished, back to the live image
-let f_set_done = async function(b_done){
-    let o_image = o_ml.o_image;
-    let o_dataset = f_o_dataset__current();
-    if(!o_image || !o_dataset) return;
-    await f_b_run('save', 'Marking the image', async function(){
-        await f_save_bbox__now();
-        if(o_ml.s_status__save === 'error') throw new Error('The boxes are not saved yet. Use retry first.');
-        let o_image__saved = await f_v_api('PUT', `/api/dataset/${o_dataset.n_id}/image/${o_image.n_id}`, { v_json: { b_done } });
-        f_replace_image__in_list(o_image__saved);
-        if(b_done) f_close_still__now();
-        else o_ml.o_image = o_image__saved;
-    });
+// n_step -1: the image before the one on the stage, 1: the one after it
+let f_step_image = async function(n_step){
+    let n_idx = f_n_idx__image();
+    let o_image = n_idx === -1 ? null : o_ml.a_o_image[n_idx + n_step];
+    if(o_image) await f_open_image(o_image);
+};
+
+// n_step -1 / 1: the capture before or after the one the image on the stage belongs to.
+// of several focus layers the image in the middle opens.
+let f_step_capture = async function(n_step){
+    let o_image = f_o_image__of_capture(o_ml.a_o_image, o_ml.o_image, n_step);
+    if(o_image) await f_open_image(o_image);
+};
+
+// the close button of a stored image: back to the live image
+let f_close_image = async function(){
+    await f_leave_image(f_close_still);
 };
 
 let f_delete_image = async function(o_image){
@@ -1017,8 +1095,10 @@ let f_delete_image = async function(o_image){
         if(o_ml.o_image && o_ml.o_image.n_id === o_image.n_id) f_close_still__now();
         await f_v_api('DELETE', `/api/dataset/${o_dataset.n_id}/image/${o_image.n_id}`);
         o_ml.a_o_image = o_ml.a_o_image.filter(function(o){ return o.n_id !== o_image.n_id; });
+        o_ml.a_n_id__image__fresh = o_ml.a_n_id__image__fresh.filter(function(n_id){ return n_id !== o_image.n_id; });
         o_dataset.n_cnt__image = o_ml.a_o_image.length;
         o_dataset.n_cnt__image__done = o_ml.a_o_image.filter(function(o){ return o.b_done; }).length;
+        f_refresh_export();
     });
 };
 
@@ -1062,6 +1142,25 @@ let f_s_url__thumbnail = function(o_image){
 };
 
 // ─── Export ─────────────────────────────────────────────────────────
+
+// counts the questions about the export: of two answers that cross, the one asked for last counts
+let n_rev__export = 0;
+
+// what an export of the dataset would hold right now. a data server that does not say leaves it unknown.
+// called after everything that changes the archive: its images, their boxes, the classes, and the
+// names in its metadata.json (dataset, slide).
+let f_refresh_export = async function(){
+    let o_dataset = f_o_dataset__current();
+    if(!o_dataset) return;
+    let o_person = o_ml.o_person;
+    let n_rev = ++n_rev__export;
+    let o_export = null;
+    try {
+        o_export = await f_v_api('GET', `/api/dataset/${o_dataset.n_id}/export`);
+    } catch { /* not known */ }
+    // by now the session may have ended, another dataset may be chosen, or the dataset has changed again and was asked about again
+    if(o_ml.o_person === o_person && o_state.o_ml_config.n_id__dataset === o_dataset.n_id && n_rev === n_rev__export) o_ml.o_export = o_export;
+};
 
 // the archive can be many GB, so it is not loaded into the page: the data
 // server hands out a ticket and the browser downloads it straight to the disk
@@ -1113,13 +1212,14 @@ let f_watch_job = function(){
     }, N_MS__JOB_INTERVAL);
 };
 
-let f_train = async function(){
+// s_name: how the model is going to be named
+let f_train = async function(s_name){
     let o_dataset = f_o_dataset__current();
     if(!o_dataset) return false;
     return await f_b_run('train', 'Starting the training', async function(){
         await f_save_bbox__now();
         let o_result = await f_v_api('POST', `/api/dataset/${o_dataset.n_id}/train`, {
-            v_json: { n_epoch: o_state.o_ml_config.n_epoch, s_name__model_base: o_state.o_ml_config.s_name__model_base },
+            v_json: { s_name, n_epoch: o_state.o_ml_config.n_epoch, s_name__model_base: o_state.o_ml_config.s_name__model_base },
         });
         o_ml.o_job = o_result.o_job;
         f_watch_job();
@@ -1136,30 +1236,9 @@ let f_cancel_train = async function(){
 
 // ─── Model, prediction ──────────────────────────────────────────────
 
-let f_upload_model = async function(o_file){
-    return await f_b_run('save', 'Uploading the model', async function(){
-        let o_form = new FormData();
-        o_form.set('model', o_file, o_file.name);
-        o_form.set('s_name', o_file.name.replace(/\.pt$/i, ''));
-        if(o_state.o_ml_config.n_id__dataset) o_form.set('n_o_dataset_n_id', String(o_state.o_ml_config.n_id__dataset));
-        let o_model = await f_v_api('POST', '/api/model', { o_form });
-        o_ml.a_o_model.unshift(o_model);
-        o_state.o_ml_config.n_id__model = o_model.n_id;
-        f_save_config();
-    });
-};
-
 let f_select_model = function(n_id__model){
     o_state.o_ml_config.n_id__model = n_id__model;
     f_save_config();
-};
-
-let f_rename_model = async function(o_model, s_name){
-    return await f_b_run('save', 'Renaming the model', async function(){
-        let o_model__saved = await f_v_api('PUT', `/api/model/${o_model.n_id}`, { v_json: { s_name } });
-        let n_idx = o_ml.a_o_model.findIndex(function(o){ return o.n_id === o_model.n_id; });
-        if(n_idx !== -1) o_ml.a_o_model[n_idx] = o_model__saved;
-    });
 };
 
 let f_delete_model = async function(o_model){
@@ -1177,7 +1256,7 @@ let f_delete_model = async function(o_model){
 let f_detect = async function(){
     let n_id__model = o_state.o_ml_config.n_id__model;
     return await f_b_run('detect', 'The detection', async function(){
-        if(!n_id__model) throw new Error('Train or upload a model first.');
+        if(!n_id__model) throw new Error('Train a model first.');
         let n_id__image = o_ml.o_image ? o_ml.o_image.n_id : 0;
         let n_rev = n_rev__view;
         let o_blob = o_blob__still;
@@ -1227,8 +1306,6 @@ export {
     f_create_slide,
     f_rename_slide,
     f_delete_slide,
-    f_b_view__held,
-    f_discard_bbox__camera,
     f_select_dataset,
     f_refresh_dataset_list__quiet,
     f_create_dataset,
@@ -1240,18 +1317,19 @@ export {
     f_delete_class,
     f_n_cnt__bbox__of_class,
     f_reorder_class,
-    f_close_still,
     f_bbox_changed,
     f_save_bbox__now,
-    N_CNT__FOCUS_MAX,
+    f_keep_empty,
+    f_annotate,
     f_n_step__focus,
-    f_set_cnt__focus,
-    f_set_focus,
-    f_reset_focus,
+    f_preview_focus_layer,
+    f_cancel_focus,
     f_capture,
-    f_cancel_capture,
+    f_n_idx__image,
     f_open_image,
-    f_set_done,
+    f_step_image,
+    f_step_capture,
+    f_close_image,
     f_delete_image,
     f_load_thumbnail,
     f_s_url__thumbnail,
@@ -1260,9 +1338,7 @@ export {
     f_o_model_base,
     f_train,
     f_cancel_train,
-    f_upload_model,
     f_select_model,
-    f_rename_model,
     f_delete_model,
     f_detect,
     f_watch_session,

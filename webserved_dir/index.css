@@ -2590,6 +2590,7 @@ input[type="range"]::-moz-range-thumb {
 
 /* cockpit refinements */
 .cockpit-footer .cockpit-row { align-items: stretch; }
+.cockpit-footer .cockpit-row > .cockpit-status { align-self: center; }
 .panel-scan .btn-scan-start { letter-spacing: 0.5px; padding-inline: 6px; }
 .record-output { grid-template-columns: 1.5fr 1fr 0.8fr 1fr; }
 .video-mode .btn-small { padding: 3px 4px; font-size: 0.6rem; }
@@ -2630,9 +2631,24 @@ body.ml-docked :is(#webcamVideo, #webcamFrame, .filter-canvas, .auto-move-overla
 .ml-dock .cockpit-footer > .btn-small { width: 100%; margin-left: 0; }
 .ml-dock .cockpit-row .btn-small { margin-left: 0; }
 .ml-dock .btn-small.active { color: var(--accent-1); border-color: var(--accent-1); }
-.ml-field--epoch { flex: 0 0 64px; }
-.ml-dock .cockpit-footer .cockpit-row { align-items: flex-end; }
-.ml-dock .cockpit-footer .ml-head--model { margin: 4px 0 -2px; }
+.ml-dock .ml-field--epoch { width: 96px; }
+.ml-dock .ml-wide { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 32px; margin-left: 0; }
+/* the first thing below the tabs has no line above it */
+.ml-dock .ml-section--first { margin-top: 0; padding-top: 0; border-top: 0; }
+
+/* tabs, one for each step of the work: the one that is shown is filled */
+.ml-tab-list { flex: 0 0 auto; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); border-bottom: 1px solid var(--border); }
+.ml-tab {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; min-height: 42px; padding: 7px 4px 5px 7px;
+  border: 0; border-right: 1px solid var(--border); border-radius: 0; background: transparent; color: var(--dim);
+  font: inherit; font-size: 0.68rem; font-weight: 600; text-align: left; cursor: pointer;
+}
+.ml-tab:last-child { border-right: 0; }
+.ml-tab:hover { color: var(--text); }
+.ml-tab:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
+.ml-tab.active { color: var(--text); background: color-mix(in srgb, var(--text) 12%, transparent); box-shadow: inset 0 -2px 0 var(--accent-1); }
+.ml-tab-title { white-space: nowrap; }
+.ml-tab-value { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 0.56rem var(--font-mono); color: var(--dim); }
 /* a label with its pictogram: dataset, microscope, objective */
 .ml-label { display: flex; align-items: center; gap: 5px; }
 .ml-label .ui-icon { width: 14px; height: 14px; flex-basis: 14px; }
@@ -2660,34 +2676,41 @@ body.ml-docked :is(#webcamVideo, #webcamFrame, .filter-canvas, .auto-move-overla
 .ml-class-order { cursor: grab; touch-action: none; }
 .ml-class.moving .ml-class-order { cursor: grabbing; color: var(--text); border-color: var(--text); }
 
-/* the image captured last, and what is on the stage */
-.ml-image-row { display: flex; gap: 8px; align-items: stretch; }
-.ml-thumbnail {
-  flex: 0 0 112px; height: 84px; padding: 0; display: flex; align-items: center; justify-content: center;
-  border: 1px solid var(--border); border-radius: var(--radius); background: #000; color: var(--dim); cursor: pointer; overflow: hidden;
-  /* the sheets behind it say: there are more images */
-  box-shadow: 3px 3px 0 -1px var(--surface-solid), 3px 3px 0 0 var(--border), 6px 6px 0 -1px var(--surface-solid), 6px 6px 0 0 var(--border);
-  margin: 0 6px 6px 0;
+/* the image captured last and how many there are: opens the stored images */
+.ml-image-card {
+  display: flex; align-items: center; gap: 14px; width: 100%; padding: 6px; border: 1px solid var(--border); border-radius: var(--radius);
+  background: transparent; color: var(--text); text-align: left; cursor: pointer;
 }
-.ml-thumbnail:hover:not(:disabled) { border-color: var(--text); }
-.ml-thumbnail:disabled { cursor: not-allowed; opacity: 0.5; }
+.ml-image-card:hover:not(:disabled) { border-color: var(--text); }
+.ml-image-card:disabled { cursor: not-allowed; }
+.ml-image-card:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 1px; }
+.ml-thumbnail {
+  flex: 0 0 96px; height: 72px; display: flex; align-items: center; justify-content: center;
+  border: 1px solid var(--border); border-radius: var(--radius); background: #000; color: var(--dim); overflow: hidden;
+}
 .ml-thumbnail img { width: 100%; height: 100%; object-fit: contain; }
-.ml-image-action { flex: 1 1 0; display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-.ml-image-action .cockpit-status:empty { display: none; }
+.ml-image-card:disabled .ml-thumbnail { opacity: 0.5; }
+.ml-image-count { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.ml-image-count .cockpit-readout { font-size: 0.95rem; font-weight: 700; }
 
-/* focus points: folded away until they are asked for */
-.ml-fold { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: transparent; color: var(--dim); cursor: pointer; }
-.ml-fold .ui-icon { width: 13px; height: 13px; flex-basis: 13px; transform: rotate(-90deg); transition: transform 0.12s; }
-.ml-fold[aria-expanded="true"] .ui-icon { transform: none; }
-.ml-fold .cockpit-label { font-weight: 700; cursor: pointer; }
-.ml-fold:hover, .ml-fold:hover .cockpit-label { color: var(--text); }
-.ml-dock .cockpit-section-head:has(.ml-fold) { margin-bottom: 0; min-height: var(--cockpit-control); }
-.ml-dock input.ml-focus-count { width: 48px; margin-left: auto; }
-.ml-focus-list { display: flex; flex-direction: column; gap: 3px; margin-top: 5px; }
-.ml-focus { display: flex; align-items: center; gap: 8px; }
-.ml-focus-number { flex: 0 0 20px; text-align: center; font: 700 0.62rem var(--font-mono); color: var(--dim); }
-.ml-focus .cockpit-readout { flex: 1 1 0; text-align: right; }
-.ml-dock .ml-capture { width: 100%; min-height: 32px; }
+/* focus layers: how many, the steps between two of them, preview */
+.ml-dock .ml-focus-row { align-items: center; }
+.ml-dock .ml-focus-row input { flex: 0 0 52px; width: 52px; }
+.ml-dock .ml-focus-row label:not(:first-child) { margin-left: 6px; }
+.ml-dock .ml-focus-row .btn-small { margin-left: auto; }
+
+/* a running training: four numbers, and "train" fills up from the left */
+.ml-metric-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.ml-metric { display: flex; flex-direction: column; gap: 3px; min-width: 0; min-height: 66px; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius); }
+.ml-metric-value { font: 700 0.92rem var(--font-mono); color: var(--text); white-space: nowrap; }
+.ml-metric-trend { font: 0.6rem var(--font-mono); white-space: nowrap; }
+.ml-metric-trend.good { color: var(--accent-1); }
+.ml-metric-trend.bad { color: var(--yellow); }
+.ml-dock .ml-train--running {
+  justify-content: flex-start; padding-left: 10px; color: var(--text); border-color: var(--accent-1);
+  background: linear-gradient(to right, color-mix(in srgb, var(--accent-1) 38%, transparent) var(--ml-progress), transparent var(--ml-progress));
+}
+.ml-train-percent { margin-left: auto; font-size: 0.62rem; font-weight: 400; }
 
 /* at the right end of the top bar: who is logged in, or that the data server is offline */
 #toolbar-ml:empty { display: none; }
@@ -2826,7 +2849,15 @@ body.ml-docked :is(#webcamVideo, #webcamFrame, .filter-canvas, .auto-move-overla
   width: calc(100vw - var(--ml-dock-w)); height: calc(100dvh - var(--topbar-h));
   overflow: hidden; user-select: none; touch-action: none;
 }
-.ml-stage:not(.ml-stage--live) { background: #000; }
+/* over the live image the stage only shows what the model found */
+.ml-stage--live { pointer-events: none; }
+/* a stored image lies in its frame (.ml-viewer), below the head and beside the list of images */
+.ml-stage:not(.ml-stage--live) {
+  top: calc(var(--topbar-h) + var(--ml-viewer-gap) + var(--ml-viewer-head) + 1px); left: calc(var(--ml-viewer-gap) + 1px);
+  width: calc(100vw - var(--ml-dock-w) - 2 * var(--ml-viewer-gap) - var(--ml-viewer-strip) - 2px);
+  height: calc(100dvh - var(--topbar-h) - 2 * var(--ml-viewer-gap) - var(--ml-viewer-head) - 2px);
+  background: #000;
+}
 .ml-still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 /* the image itself inside the stage: everything on it is placed in parts of its size */
 .ml-view { position: absolute; cursor: crosshair; }
@@ -2868,12 +2899,13 @@ body.ml-docked :is(#webcamVideo, #webcamFrame, .filter-canvas, .auto-move-overla
   position: absolute; display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 6px 0 3px;
   border-radius: var(--radius); background: #000c; font: 700 0.66rem var(--font-mono); white-space: nowrap; pointer-events: none;
 }
-/* while boxes are drawn on the live image the mouse does not jog the stage */
-body.ml-annotating .mouse-jog-overlay { visibility: hidden; }
+/* while a stored image is shown the mouse does not jog the stage, and the overview of the zoom keeps inside the frame */
+body.ml-viewing .mouse-jog-overlay { visibility: hidden; }
+body.ml-viewing .zoom-live-minimap { right: calc(var(--ml-dock-w) + var(--ml-viewer-gap) + var(--ml-viewer-strip) + 12px); bottom: calc(var(--ml-viewer-gap) + 12px); }
 /* an axis is being calibrated: the message stands where the mark of the mouse jog is, and the mouse moves nothing meanwhile */
 body.axis-calibrating .mouse-jog-overlay { visibility: hidden; }
 
-/* the question before the field of view is left */
+/* the question before an image is left without a box */
 .ml-ask-backdrop { position: fixed; inset: 0; z-index: 9000; display: flex; align-items: center; justify-content: center; background: #0008; }
 .ml-ask {
   width: 380px; max-width: calc(100vw - 32px); padding: 16px; border: 1px solid var(--border); border-radius: var(--radius);
@@ -2895,6 +2927,8 @@ body.axis-calibrating .mouse-jog-overlay { visibility: hidden; }
 /* a tool that leaves the image free while it works: only its message takes the pointer */
 .ml-progress-backdrop--free { background: none; pointer-events: none; }
 .ml-progress-backdrop--free .ml-progress { pointer-events: auto; }
+/* the preview of the focus layers is about looking at the live image: it stays bright, the message lies at its lower edge */
+.ml-progress-backdrop--preview { align-items: flex-end; padding-bottom: 24px; background: none; }
 .ml-progress {
   display: flex; align-items: center; gap: 12px; padding: 12px 14px 12px 16px;
   border: 1px solid var(--accent-1); border-radius: var(--radius); background: var(--surface-solid);
@@ -2905,27 +2939,61 @@ body.axis-calibrating .mouse-jog-overlay { visibility: hidden; }
   animation: ml-progress-spin 0.9s linear infinite;
 }
 @keyframes ml-progress-spin { to { transform: rotate(360deg); } }
-/* the longest text of a capture is "capturing focus point 1/9": the button does not jump when the text changes */
+/* the longest text of a capture is "capturing focus layer 1/9": the button does not jump when the text changes */
 .ml-progress-text--capture { min-width: 25ch; }
 .ml-progress .btn-small { margin: 0; padding: 5px 14px; }
 .ml-progress .btn-small:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 1px; }
 
-/* all images of the dataset */
-.ml-library { top: calc(var(--topbar-h) + 12px); right: calc(var(--ml-dock-w) + 12px); width: 548px; }
-.ml-library-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; max-height: calc(100dvh - var(--topbar-h) - 100px); }
-.ml-library-item { position: relative; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; background: #000; aspect-ratio: 4 / 3; }
-.ml-library-item.active { border-color: var(--accent-1); }
-.ml-library-open { width: 100%; height: 100%; padding: 0; border: 0; background: transparent; color: var(--dim); cursor: pointer; display: flex; align-items: center; justify-content: center; }
-.ml-library-open img { width: 100%; height: 100%; object-fit: contain; }
-/* the boxes of an image on its thumbnail, in the colours of their classes. the drawing is fitted like the image. */
-.ml-library-bbox { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.ml-library-bbox rect { fill: color-mix(in srgb, currentColor 10%, transparent); stroke: currentColor; stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
-.ml-library-count, .ml-library-done { position: absolute; top: 3px; display: inline-flex; align-items: center; justify-content: center; height: 18px; border-radius: var(--radius); background: #000c; pointer-events: none; }
-.ml-library-count { left: 3px; min-width: 18px; padding: 0 5px; font: 700 0.6rem var(--font-mono); color: var(--text); }
-.ml-library-done { left: 28px; width: 18px; color: var(--accent-1); }
-.ml-library-done .ui-icon { width: 12px; height: 12px; flex-basis: 12px; }
-.ml-library-delete { position: absolute; top: 2px; right: 2px; width: 22px; height: 22px; background: #000c; opacity: 0; }
-.ml-library-item:hover .ml-library-delete, .ml-library-delete:focus-visible { opacity: 1; }
+/* ═══ ML Training: a stored image ══════════════════════════════════════════
+   Never to be taken for the live image: it has a frame of its own that lies
+   on the live image, with a head that names it and a button that closes it.
+   The live image stays visible around it, darkened. */
+:root { --ml-viewer-gap: 18px; --ml-viewer-head: 38px; --ml-viewer-strip: 132px; }
+.ml-viewer-backdrop {
+  position: fixed; top: var(--topbar-h); left: 0; z-index: 23;
+  width: calc(100vw - var(--ml-dock-w)); height: calc(100dvh - var(--topbar-h)); background: #000a;
+}
+.ml-viewer {
+  position: fixed; top: calc(var(--topbar-h) + var(--ml-viewer-gap)); left: var(--ml-viewer-gap); z-index: 24;
+  width: calc(100vw - var(--ml-dock-w) - 2 * var(--ml-viewer-gap)); height: calc(100dvh - var(--topbar-h) - 2 * var(--ml-viewer-gap));
+  border: 1px solid var(--text); border-radius: 10px 10px var(--radius) var(--radius); background: var(--surface-solid);
+  box-shadow: 0 12px 40px #000c; overflow: hidden; color: var(--text);
+}
+.ml-viewer-head {
+  position: absolute; inset: 0 0 auto 0; height: var(--ml-viewer-head); display: flex; align-items: center; gap: 14px;
+  padding: 0 7px 0 12px; border-bottom: 1px solid var(--border);
+}
+.ml-viewer-name { display: inline-flex; align-items: center; gap: 7px; font: 700 0.82rem var(--font-mono); white-space: nowrap; }
+.ml-viewer-name .ui-icon { width: 16px; height: 16px; flex-basis: 16px; color: var(--dim); }
+.ml-viewer-head .cockpit-readout { flex: 0 0 auto; font-size: 0.72rem; }
+.ml-viewer-focus { padding: 2px 7px; border: 1px solid var(--border); border-radius: var(--radius); font: 0.64rem var(--font-mono); color: var(--accent-2); white-space: nowrap; }
+.ml-viewer-status { flex: 0 1 auto; white-space: nowrap; }
+.ml-viewer-head .btn-small { margin: 0; padding: 3px 10px; }
+.ml-viewer-pager { display: flex; align-items: center; gap: 5px; margin-left: auto; }
+.ml-viewer-pager .cockpit-readout { min-width: 6ch; text-align: center; color: var(--text); }
+.ml-viewer-previous .ui-icon { transform: rotate(90deg); }
+.ml-viewer-next .ui-icon { transform: rotate(-90deg); }
+.ml-viewer-flip .ui-icon { transform: scaleX(-1); }
+/* all images of the dataset, newest last. the frame is no .overlay-panel: the list names the scrollbar of the panels itself */
+.ml-viewer-strip {
+  position: absolute; top: var(--ml-viewer-head); right: 0; bottom: 0; width: var(--ml-viewer-strip);
+  display: flex; flex-direction: column; gap: 6px; padding: 6px; border-left: 1px solid var(--border);
+  scrollbar-width: thin; scrollbar-color: var(--border) transparent;
+}
+.ml-viewer-item { position: relative; flex: 0 0 auto; aspect-ratio: 4 / 3; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; background: #000; }
+.ml-viewer-item.active { border-color: var(--accent-1); box-shadow: 0 0 0 1px var(--accent-1); }
+.ml-viewer-open { width: 100%; height: 100%; padding: 0; border: 0; background: transparent; color: var(--dim); cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.ml-viewer-open:disabled { cursor: progress; }
+.ml-viewer-open img { width: 100%; height: 100%; object-fit: contain; }
+/* the boxes of an image on its thumbnail */
+.ml-viewer-bbox { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.ml-viewer-bbox rect { fill: color-mix(in srgb, currentColor 10%, transparent); stroke: currentColor; stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+.ml-viewer-count {
+  position: absolute; top: 3px; left: 3px; display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px;
+  border-radius: var(--radius); background: #000c; font: 700 0.6rem var(--font-mono); color: var(--text); pointer-events: none;
+}
+.ml-viewer-delete { position: absolute; top: 2px; right: 2px; width: 22px; height: 22px; background: #000c; opacity: 0; }
+.ml-viewer-item:hover .ml-viewer-delete, .ml-viewer-delete:focus-visible { opacity: 1; }
 
 /* ─── About and Credits (o_component__about.js, o_component__credit.js) ─── */
 /* after the drawing 2026-11-29-pda_ui_about_jonas_frey: About upright, Credits to its right */

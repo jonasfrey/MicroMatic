@@ -5,6 +5,25 @@ from commit messages; commits titled only "updates" are not listed (see `git log
 
 ## 2026-11-29
 
+**ML Training in tabs** (drawing `docs/features/hgc_ui/overlay_windows/ml_training/2026-11-29-pda_ui_mockup_ml_training_v2_jonas_frey.jpg`; needs MicroMatic Server with `feature/ml_training_tabs`)
+- The window has four tabs, one for each step of the work: Dataset, Annotation, Training, Inference. The tab Dataset says below its title which dataset is chosen. The window opens with the tab shown last.
+- **Dataset**: the dataset, its classes, and "export", which says how large the download will be.
+- **Annotation**: the image captured last with the number of images, the classes, the focus layers and "capture".
+- **Training**: the model that is going to be trained, the epochs and "train". The model is chosen among one for every base model, named after it and the dataset (`RF-DETR-Nano-dinoflagellates1`); a model that is trained already cannot be chosen here. While a training runs four numbers show how it goes: epoch, iterations per second, loss and validation. "train" fills up as a progress bar and says the percentage; a click on it cancels the training after a question.
+- "train" asks first when the dataset has fewer than 20 images: a model trained with fewer is rarely a good one.
+- **Inference** (draft, not drawn yet): a trained model is chosen, applied to the image with "detect objects", and deleted. A model can no longer be renamed, and a model file can no longer be uploaded.
+
+**Boxes are drawn on the stored image** (drawing `docs/features/hgc_ui/overlay_windows/ml_training/2026-11-29-pda_ui_ml_training_captured_image_jonas_frey.jpg`)
+- "capture" stores the camera image and opens it. Boxes are drawn on a stored image only, never on the live image: X and Y are no longer locked, and the question before the field of view is left is gone.
+- A stored image cannot be taken for the live image: it has a frame of its own that lies on the darkened live image. Its head says the name of the image (as in an export), the date and its place among the images of the dataset (`< 1/60 >`); × brings the live image back. At the right all images of the dataset with their boxes: a click opens an image, the trash deletes it. The window "Images" is gone.
+- The head also says how many boxes the image has and whether they are saved (draft).
+- An image counts as soon as it is taken, for export and training: there is no "done" to set. Whoever leaves an image for the first time without a box is asked "Do you really want this image without annotations?": "annotate" goes back to it, "keep" keeps it as an example without objects.
+
+**Focus layers** replace the focus points
+- Two numbers instead of points set one by one: how many layers, and the motor steps between two of them. "capture" takes one image at each layer, around the focus as it stands: the focus set by hand is always one of the layers. "preview" lets the focus motor stay a moment on each layer and stores nothing; the live image stays bright meanwhile, the message lies at its lower edge.
+- The images of such a capture form a focus group; the one taken where the focus stood opens. A new box is created on every image of the group, a change or a removal stays with the image shown: each image can be finished by itself.
+- Draft: the head of a stored image says its place in the group (`focus 2/3`), and two buttons jump from capture to capture.
+
 **Top bar: microscope, objective and slide** (drawing `docs/features/hgc_ui/overlay_windows/general/2026-11-29-pda_ui_topbar_jonas_frey.jpg`)
 - Microscope, objective and slide are in the middle of the top bar, each a smart select, at all times and also without login: they are the hardware, general settings. The fields for microscope and objective in the window ML Training are gone.
 - An objective belongs to one microscope: the objective shows the objectives of the chosen microscope and cannot be opened before a microscope is chosen. Another microscope comes without an objective; deleting a microscope deletes its objectives.

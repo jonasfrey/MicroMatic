@@ -71,8 +71,8 @@ let o_component__smart_selector = {
         // what the row of "+" says when f_create is used, and the tooltip of "+" below its first line
         s_label__create: { type: String, default: '' },
         s_tooltip__create: { type: String, default: '' },
-        // async (o_object, o_value) => true when the object is changed
-        f_b_update: { type: Function, required: true },
+        // async (o_object, o_value) => true when the object is changed; without it the rows have no edit
+        f_b_update: { type: Function, default: null },
         // (o_object); without it the rows have no delete
         f_delete: { type: Function, default: null },
         // called when the popup opens
@@ -134,7 +134,7 @@ let o_component__smart_selector = {
                                 <button type="button" class="cockpit-icon-button" v-if="o_option.o_object.n_id === n_id__edit" data-control-skip
                                     @click.stop="f_submit_edit" @keydown.enter.stop @keydown.space.stop :disabled="b_busy || !s_value__edit.trim()"
                                     :aria-label="'Update ' + s_name__kind + ' ' + o_option.s_value" data-tooltip="Update&#10;Store the new name. Esc keeps the old one."><ui_icon s_name="check" /></button>
-                                <button type="button" class="cockpit-icon-button" v-else data-control-skip
+                                <button type="button" class="cockpit-icon-button" v-else-if="f_b_update" data-control-skip
                                     @click.stop="f_edit(o_option.o_object)" @keydown.enter.stop @keydown.space.stop
                                     :aria-label="'Edit ' + s_name__kind + ' ' + o_option.s_value" :data-tooltip="'Edit this ' + s_name__kind"><ui_icon s_name="edit" /></button>
                                 <button type="button" class="cockpit-icon-button danger" v-if="f_delete" data-control-skip
