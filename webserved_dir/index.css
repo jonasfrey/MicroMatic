@@ -2868,3 +2868,32 @@ body.axis-calibrating .mouse-jog-overlay { visibility: hidden; }
 .ml-library-done .ui-icon { width: 12px; height: 12px; flex-basis: 12px; }
 .ml-library-delete { position: absolute; top: 2px; right: 2px; width: 22px; height: 22px; background: #000c; opacity: 0; }
 .ml-library-item:hover .ml-library-delete, .ml-library-delete:focus-visible { opacity: 1; }
+
+/* ─── About and Credits (o_component__about.js, o_component__credit.js) ─── */
+/* after the drawing 2026-11-29-pda_ui_about_jonas_frey: About upright, Credits to its right */
+.panel-about { top: calc(var(--topbar-h) + 24px); left: calc(50% - 390px); width: 380px; max-width: calc(100vw - 32px); }
+.panel-credit { top: calc(var(--topbar-h) + 140px); left: calc(50% + 10px); width: 380px; max-width: calc(100vw - 32px); max-height: calc(100dvh - var(--topbar-h) - 164px); }
+.about-name { display: flex; align-items: center; gap: 14px; margin: 4px 0 14px; }
+.about-logo { display: flex; width: 40px; height: 40px; color: var(--text); }
+.about-logo svg { width: 100%; height: 100%; }
+.about-name h3 { font-family: var(--vi-font-heading); font-weight: var(--vi-weight-heading); letter-spacing: var(--vi-tracking); font-size: 1.25rem; }
+.about-version { font-size: 0.8rem; color: var(--dim); margin-bottom: 14px; }
+.about-version span { font-family: var(--font-mono); color: var(--text); }
+.about-link-list { display: grid; gap: 2px; margin-bottom: 26px; }
+.about-link-list > * { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--border); font-size: 0.82rem; color: var(--text); text-decoration: none; }
+.about-link-list > a:hover { color: var(--vi-primary); }
+.about-link-list .ui-icon { flex: 0 0 auto; width: 16px; height: 16px; color: var(--dim); }
+.about-link--missing { color: var(--dim) !important; cursor: default; }
+.about-legal { display: grid; gap: 6px; font-size: 0.72rem; line-height: 1.5; color: var(--dim); }
+.about-legal a, .about-credit-link { color: var(--text); text-decoration: underline; text-underline-offset: 0.15em; }
+.about-credit-link { display: inline; padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }
+.credit-list { list-style: none; display: grid; }
+.credit-list > li { border-bottom: 1px solid var(--border); }
+.credit-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 7px 0; font-size: 0.8rem; }
+.credit-row a { color: var(--text); text-underline-offset: 0.15em; }
+.credit-toggle { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 3px; padding: 0; border: 0; background: none; color: var(--dim); font: inherit; font-size: 0.7rem; cursor: pointer; }
+.credit-toggle:hover { color: var(--text); }
+.credit-toggle .ui-icon { width: 14px; height: 14px; transition: transform 0.15s; }
+.credit-toggle[aria-expanded="true"] .ui-icon { transform: rotate(180deg); }
+.credit-detail { display: grid; gap: 4px; padding: 0 0 9px; font-size: 0.7rem; line-height: 1.45; color: var(--dim); }
+.credit-detail a { color: var(--text); text-underline-offset: 0.15em; }

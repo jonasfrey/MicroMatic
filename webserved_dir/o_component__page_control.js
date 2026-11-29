@@ -17,6 +17,8 @@ let o_component__page_control = {
         <o_component__motion_detection />
         <o_component__gamepad />
         <o_component__stats />
+        <o_component__about />
+        <o_component__credit />
         <o_component__scan />
         <o_component__led_setting />
         <o_component__macro />

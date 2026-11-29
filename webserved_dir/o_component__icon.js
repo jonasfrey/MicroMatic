@@ -49,6 +49,8 @@ const o_path = {
     calibration: 'M3 3h18v18H3z M8 8h3v8H8z M13 12h3v4h-3z M8 3v18 M3 8h5 M3 16h5',
     // Cockpit pictograms for window tabs and compact action buttons.
     info: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0 M12 11v6 M12 7.5v.5',
+    // a link that leaves the app: arrow out of a box
+    external: 'M14 4h6v6 M20 4l-9 9 M18 14v6H4V6h6',
     list: 'M8 6h13 M8 12h13 M8 18h13 M3 6h1 M3 12h1 M3 18h1',
     stitch: 'M3 3h11v11H3z M10 10h11v11H10z',
     grid: 'M3 3h18v18H3z M9 3v18 M15 3v18 M3 9h18 M3 15h18',
