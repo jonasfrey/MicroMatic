@@ -5,6 +5,10 @@ from commit messages; commits titled only "updates" are not listed (see `git log
 
 ## 2026-11-29
 
+**One page at a time** (draft, not drawn)
+- A page that is opened while the application runs already, in another tab or in another browser, does not start: it says so over the whole page, with "reload" for when the other one is closed. The camera and the serial port of the microscope serve one page only.
+- The app server knows the pages that run the application (`page_running.module.js`); it has to be started again for this.
+
 **Training: the model that is fine-tuned, installed by "train"** (needs MicroMatic Server with `feature/train_installs_model`)
 - The tab Training names the model that is fine-tuned, as `RF-DETR-Nano`: a name with the dataset in it looked like a model that exists already. The trained model is still named after both (`RF-DETR-Nano-dinoflagellates1`) and appears under that name in the tab Inference.
 - A model that is not installed can be trained all the same: "train" installs it first. Meanwhile the bar says "installing" and the window shows what the installation writes (draft). A click on the bar cancels it.
