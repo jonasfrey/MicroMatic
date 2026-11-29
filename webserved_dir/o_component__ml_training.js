@@ -179,7 +179,12 @@ let o_component__ml_training = {
                                 v-model.number="o_state.o_ml_config.n_epoch" @change="f_on_epoch_change" />
                         </div>
                     </div>
-                    <div class="ml-metric-grid" role="group" aria-label="Training progress" v-if="b_job_active">
+                    <div class="ml-install" role="status" v-if="b_job_installing"
+                        data-tooltip="Installing · draft&#10;The model is not installed yet: its library is downloaded and installed, then the training starts. The line below is what the installation says.">
+                        <span class="cockpit-label">installing {{ o_model_base__job ? o_model_base__job.s_label : '' }}</span>
+                        <span class="ml-install-text">{{ o_ml.o_job.s_message || 'starting' }}</span>
+                    </div>
+                    <div class="ml-metric-grid" role="group" aria-label="Training progress" v-else-if="b_job_active">
                         <div class="ml-metric" v-for="o_metric in a_o_metric" :key="o_metric.s_label" :data-tooltip="o_metric.s_tooltip">
                             <span class="cockpit-label">{{ o_metric.s_label }}</span>
                             <span class="ml-metric-value">{{ o_metric.s_value }}</span>
@@ -188,11 +193,12 @@ let o_component__ml_training = {
                     </div>
                     <div class="cockpit-footer">
                         <div class="cockpit-status" :class="{ error: o_ml.o_job.s_status === 'error' }" role="status" v-if="s_status__job">{{ s_status__job }}</div>
-                        <button class="btn-small ml-wide ml-train" v-if="!b_job_active" @click="f_train" :disabled="o_ml.s_activity !== '' || !b_model_base__installed" aria-label="train"
+                        <div class="ml-job-error" role="alert" v-if="s_error__job">{{ s_error__job }}</div>
+                        <button class="btn-small ml-wide ml-train" v-if="!b_job_active" @click="f_train" :disabled="o_ml.s_activity !== '' || !o_model_base" aria-label="train"
                             :data-tooltip="s_tooltip__train"><ui_icon s_name="ml_brain_gear" /> train</button>
                         <button class="btn-small ml-wide ml-train ml-train--running" v-else @click="f_cancel_train" :disabled="o_ml.s_activity !== ''" aria-label="cancel training"
                             :style="{ '--ml-progress': n_percent__job + '%' }" role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="n_percent__job"
-                            data-tooltip="Training&#10;The bar fills up as the training goes on. Click to cancel it."><ui_icon s_name="ml_brain_gear" /> train<span class="ml-train-percent">{{ n_percent__job }}% complete</span></button>
+                            data-tooltip="Training&#10;The bar fills up as the training goes on. A model that is not installed yet is installed first. Click to cancel."><ui_icon s_name="ml_brain_gear" /> train<span class="ml-train-percent">{{ b_job_installing ? 'installing' : n_percent__job + '% complete' }}</span></button>
                     </div>
                 </template>
 
@@ -342,15 +348,18 @@ let o_component__ml_training = {
         o_model_base: function() {
             return f_o_model_base(o_state.o_ml_config.s_name__model_base);
         },
-        b_model_base__installed: function() {
-            return !!this.o_model_base && !!this.o_model_base.s_version__library;
+        // the data server installs the base model of the running job before it trains it
+        b_job_installing: function() {
+            return this.b_job_active && o_ml.o_job.s_status === 'installing';
         },
-        // what "train" can make: one model for every base model, named after it and the dataset.
+        o_model_base__job: function() {
+            return o_ml.o_job ? f_o_model_base(o_ml.o_job.s_name__model_base) : null;
+        },
+        // what "train" can fine-tune: the base models, each under its own name.
         // a model that is trained already is not among them: it is applied in the tab Inference.
         a_o_model__new: function() {
-            let o_self = this;
             return o_ml.a_o_model_base.map(function(o_model_base, n_idx){
-                return { n_id: n_idx + 1, s_name: o_self.f_s_name__model(o_model_base), o_model_base };
+                return { n_id: n_idx + 1, s_name: o_model_base.s_label.replaceAll(' ', '-'), o_model_base };
             });
         },
         n_id__model__new: function() {
@@ -361,9 +370,8 @@ let o_component__ml_training = {
         // how large the network is, the image it is trained with, and the library that trains it
         s_tooltip__model__new: function() {
             let o_model_base = this.o_model_base;
-            if(!o_model_base) return 'The model a training makes.';
-            return 'Fine-tuned from ' + [
-                o_model_base.s_label,
+            if(!o_model_base) return 'The model a training fine-tunes.';
+            return [
                 o_model_base.s_name_file__weight,
                 o_model_base.s_publisher,
                 o_model_base.s_pretrained,
@@ -375,11 +383,9 @@ let o_component__ml_training = {
         },
         s_tooltip__train: function() {
             let o_model_base = this.o_model_base;
-            if(o_model_base && !o_model_base.s_version__library){
-                return 'Train\n' + o_model_base.s_label + ' is not installed. Run in MicroMatic_Server: deno task install';
-            }
             return 'Train\nFine-tune ' + (o_model_base ? o_model_base.s_label : 'the chosen model')
-                + ' with the images of the dataset. Needs at least 2 of them and 1 box; a good model needs at least ' + N_CNT__IMAGE_GOOD + ' images.';
+                + ' with the images of the dataset. Needs at least 2 of them and 1 box; a good model needs at least ' + N_CNT__IMAGE_GOOD + ' images.'
+                + (o_model_base && !o_model_base.s_version__library ? ' ' + o_model_base.s_label + ' is not installed yet: it is installed first, which can be a download of a few GB.' : '');
         },
         // how far the training is, in percent
         n_percent__job: function() {
@@ -427,6 +433,11 @@ let o_component__ml_training = {
             if(o_job.s_status === 'done') return 'trained ' + o_job.s_name;
             if(o_job.s_status === 'cancelled') return 'training cancelled';
             return 'training failed';
+        },
+        // why the last training failed, as the data server says it: it stays until the next one starts
+        s_error__job: function() {
+            let o_job = o_ml.o_job;
+            return o_job && o_job.s_status === 'error' ? o_job.s_message : '';
         },
         // below the name of the chosen model, which the element says itself
         s_tooltip__model: function() {
@@ -497,7 +508,8 @@ let o_component__ml_training = {
             let o_model_base = f_o_model_base(s_name);
             return o_model_base ? o_model_base.s_label : s_name;
         },
-        // the name of the model a training makes from a base model: "RF-DETR-Nano-" and the name of the dataset
+        // the name of the model a training makes from a base model: "RF-DETR-Nano-" and the name of the dataset.
+        // it is the name the model has in the tab Inference.
         f_s_name__model: function(o_model_base) {
             let o_dataset = this.o_dataset;
             return (o_model_base.s_label.replaceAll(' ', '-') + (o_dataset ? '-' + o_dataset.s_name : '')).slice(0, 100);
@@ -522,7 +534,7 @@ let o_component__ml_training = {
             f_train(this.f_s_name__model(this.o_model_base));
         },
         f_cancel_train: function() {
-            if(confirm('Cancel the training? What it has learned so far is lost.')) f_cancel_train();
+            if(confirm(this.b_job_installing ? 'Cancel the installation? The training does not start.' : 'Cancel the training? What it has learned so far is lost.')) f_cancel_train();
         },
         // the second line of a model in its list: what it was fine-tuned from, when it was made,
         // and with how many images it was trained

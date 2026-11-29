@@ -5,11 +5,16 @@ from commit messages; commits titled only "updates" are not listed (see `git log
 
 ## 2026-11-29
 
+**Training: the model that is fine-tuned, installed by "train"** (needs MicroMatic Server with `feature/train_installs_model`)
+- The tab Training names the model that is fine-tuned, as `RF-DETR-Nano`: a name with the dataset in it looked like a model that exists already. The trained model is still named after both (`RF-DETR-Nano-dinoflagellates1`) and appears under that name in the tab Inference.
+- A model that is not installed can be trained all the same: "train" installs it first. Meanwhile the bar says "installing" and the window shows what the installation writes (draft). A click on the bar cancels it.
+- A training that fails says why in the window, above "train", until the next one starts: an installation that failed with what pip said.
+
 **ML Training in tabs** (drawing `docs/features/hgc_ui/overlay_windows/ml_training/2026-11-29-pda_ui_mockup_ml_training_v2_jonas_frey.jpg`; needs MicroMatic Server with `feature/ml_training_tabs`)
 - The window has four tabs, one for each step of the work: Dataset, Annotation, Training, Inference. The tab Dataset says below its title which dataset is chosen. The window opens with the tab shown last.
 - **Dataset**: the dataset, its classes, and "export", which says how large the download will be.
 - **Annotation**: the image captured last with the number of images, the classes, the focus layers and "capture".
-- **Training**: the model that is going to be trained, the epochs and "train". The model is chosen among one for every base model, named after it and the dataset (`RF-DETR-Nano-dinoflagellates1`); a model that is trained already cannot be chosen here. While a training runs four numbers show how it goes: epoch, iterations per second, loss and validation. "train" fills up as a progress bar and says the percentage; a click on it cancels the training after a question.
+- **Training**: the model that is going to be trained, the epochs and "train". The model is chosen among the base models; a model that is trained already cannot be chosen here. While a training runs four numbers show how it goes: epoch, iterations per second, loss and validation. "train" fills up as a progress bar and says the percentage; a click on it cancels the training after a question.
 - "train" asks first when the dataset has fewer than 20 images: a model trained with fewer is rarely a good one.
 - **Inference** (draft, not drawn yet): a trained model is chosen, applied to the image with "detect objects", and deleted. A model can no longer be renamed, and a model file can no longer be uploaded.
 

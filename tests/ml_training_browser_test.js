@@ -444,10 +444,11 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
         } catch { return new Response('', { status: 404 }); }
     });
     let s_url__page = 'http://127.0.0.1:' + o_server__static.addr.port;
-    // the fake worker reports every detection library as installed, except this one: YOLOX-S cannot be trained,
-    // the RF-DETR models can, and only they report a validation value. an epoch of a training takes
-    // N_SEC__EPOCH, so that the numbers of a running training can be read.
-    let o_server = await f_o_dataserver__start({ DATASERVER_A_S_ORIGIN__ALLOWED: s_url__page, FAKE_S_LIBRARY__MISSING: 'yolox', FAKE_N_SEC__EPOCH: String(N_SEC__EPOCH) });
+    // the fake worker reports every detection library as installed, except this one: YOLOX-S has to be
+    // installed before it is trained, which takes the fake worker 4 seconds. only the RF-DETR models
+    // report a validation value. an epoch of a training takes N_SEC__EPOCH, so that the numbers of a
+    // running training can be read.
+    let o_server = await f_o_dataserver__start({ DATASERVER_A_S_ORIGIN__ALLOWED: s_url__page, FAKE_S_LIBRARY__MISSING: 'yolox', FAKE_N_SEC__INSTALL: '4', FAKE_N_SEC__EPOCH: String(N_SEC__EPOCH) });
     let s_path__profile = await Deno.makeTempDir();
     let o_chrome, o_socket;
     try {
@@ -1478,17 +1479,17 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
         await f_click__tab('Training');
         assert.deepEqual([await f_a_a_s_tab(), await f_v_page(`return o_test.o_saved.o_ml_config.s_tab;`)],
             [[['Dataset', 'Ceratium Test', ''], ['Annotation', '', ''], ['Training', '', 'shown'], ['Inference', '', '']], 'training']);
-        // the model is chosen among one for every base model, named after it and the dataset
+        // the model is chosen among the base models, each under its own name: what is fine-tuned
         let f_s_model = () => f_v_page(`return o_test.f_el('.ml-model .smart-selector-value').textContent.trim();`);
         let f_a_a_v_model = () => f_v_page(`return [...document.querySelectorAll('.smart-selector-popup .smart-selector-option')].map(el =>
             [el.querySelector('.smart-selector-option-value').textContent.trim(), el.querySelector('.smart-selector-option-detail')?.textContent.trim() ?? '', el.classList.contains('active')]);`);
-        assert.equal(await f_s_model(), 'RF-DETR-Nano-Ceratium Test');
+        assert.equal(await f_s_model(), 'RF-DETR-Nano');
         await f_v_page(`await o_test.f_click('Model');`);
         assert.deepEqual(await f_a_a_v_model(), [
-            ['RF-DETR-Medium-Ceratium Test', 'Roboflow · 33.7 M parameters · 576 px · rfdetr 1.2.3', false],
-            ['RF-DETR-Nano-Ceratium Test', 'Roboflow · 30.5 M parameters · 384 px · rfdetr 1.2.3', true],
-            ['RF-DETR-Small-Ceratium Test', 'Roboflow · 32.1 M parameters · 512 px · rfdetr 1.2.3', false],
-            ['YOLOX-S-Ceratium Test', 'Megvii · 9.0 M parameters · 640 px · not installed', false],
+            ['RF-DETR-Medium', 'Roboflow · 33.7 M parameters · 576 px · rfdetr 1.2.3', false],
+            ['RF-DETR-Nano', 'Roboflow · 30.5 M parameters · 384 px · rfdetr 1.2.3', true],
+            ['RF-DETR-Small', 'Roboflow · 32.1 M parameters · 512 px · rfdetr 1.2.3', false],
+            ['YOLOX-S', 'Megvii · 9.0 M parameters · 640 px · not installed', false],
         ]);
         // this list only chooses: nothing in it is made, renamed or deleted
         assert.deepEqual(await f_v_page(`let el = o_test.f_el('.smart-selector-popup');
@@ -1498,21 +1499,23 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
             let a_o_option = [...document.querySelectorAll('.smart-selector-popup .smart-selector-option')].map(el => el.getBoundingClientRect());
             return [o_list.top === o_selector.bottom + 4, o_list.right <= 1600, o_list.width, a_o_option.every(o => o.top >= o_list.top - 1 && o.bottom <= o_list.bottom + 1)];`), [true, true, 300, true]);
         await f_screenshot('6-model-list');
-        // a base model whose library is not installed cannot be trained, and "train" says what to do
+        // a base model that is not installed can be trained all the same: "train" says that it installs it first
         let f_a_v_train = () => f_v_page(`let el = o_test.f_el_button('train'); return [o_test.f_el('.ml-model .smart-selector-value').textContent.trim(), el.disabled, el.dataset.tooltip, o_test.o_saved.o_ml_config.s_name__model_base];`);
-        await f_v_page(`await o_test.f_choose('YOLOX-S-Ceratium Test');`);
-        assert.deepEqual(await f_a_v_train(), ['YOLOX-S-Ceratium Test', true, 'Train\nYOLOX-S is not installed. Run in MicroMatic_Server: deno task install', 'yolox_s']);
-        assert.deepEqual(await f_a_s_tooltip__mouse('train'), ['Train', 'YOLOX-S is not installed. Run in MicroMatic_Server: deno task install']);
+        await f_v_page(`await o_test.f_choose('YOLOX-S');`);
+        let s_tooltip__train__yolox = 'Fine-tune YOLOX-S with the images of the dataset. Needs at least 2 of them and 1 box; a good model needs at least 20 images.'
+            + ' YOLOX-S is not installed yet: it is installed first, which can be a download of a few GB.';
+        assert.deepEqual(await f_a_v_train(), ['YOLOX-S', false, 'Train\n' + s_tooltip__train__yolox, 'yolox_s']);
+        assert.deepEqual(await f_a_s_tooltip__mouse('train'), ['Train', s_tooltip__train__yolox]);
         // nothing of the old window is left to choose the base model with, or to bring a model file
         assert.equal(await f_v_page(`return !!document.querySelector('#ml-model-base, .ml-model-base, [aria-label="Upload model"]');`), false);
         // the tooltip of the model says exactly what is fine-tuned
         assert.equal(await f_v_page(`return o_test.f_el('.ml-model').dataset.tooltip;`),
-            'Model · YOLOX-S-Ceratium Test\nFine-tuned from YOLOX-S · yolox_s.pth · Megvii · COCO, 80 classes · 9.0 M parameters · 640 px · yolox not installed · Apache-2.0');
-        await f_v_page(`await o_test.f_click('Model'); await o_test.f_choose('RF-DETR-Nano-Ceratium Test');`);
-        assert.deepEqual(await f_a_v_train(), ['RF-DETR-Nano-Ceratium Test', false,
+            'Model · YOLOX-S\nyolox_s.pth · Megvii · COCO, 80 classes · 9.0 M parameters · 640 px · yolox not installed · Apache-2.0');
+        await f_v_page(`await o_test.f_click('Model'); await o_test.f_choose('RF-DETR-Nano');`);
+        assert.deepEqual(await f_a_v_train(), ['RF-DETR-Nano', false,
             'Train\nFine-tune RF-DETR Nano with the images of the dataset. Needs at least 2 of them and 1 box; a good model needs at least 20 images.', 'rfdetr_nano']);
         assert.equal(await f_v_page(`return o_test.f_el('.ml-model').dataset.tooltip;`),
-            'Model · RF-DETR-Nano-Ceratium Test\nFine-tuned from RF-DETR Nano · rf-detr-nano.pth · Roboflow · COCO, 80 classes · 30.5 M parameters · 384 px · rfdetr 1.2.3 · Apache-2.0');
+            'Model · RF-DETR-Nano\nrf-detr-nano.pth · Roboflow · COCO, 80 classes · 30.5 M parameters · 384 px · rfdetr 1.2.3 · Apache-2.0');
         // epochs: what cannot be used falls back to what can
         for(let [s_typed, n_epoch] of [['0', 1], ['5000', 1000], ['3', 3]]){
             await f_v_page(`await o_test.f_type('#ml-epoch', ${JSON.stringify(s_typed)});`);
@@ -1542,7 +1545,7 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
             s_label: 'cancel training', s_role: 'progressbar', s_percent__aria: '0', s_percent: '0% complete', s_percent__style: '0%', s_status: '' });
         // while it runs, another model cannot be chosen and the epochs stay as they are
         assert.deepEqual(await f_v_page(`return [o_test.f_el_button('Model').disabled, o_test.f_el('.ml-model').dataset.tooltip, o_test.f_el('#ml-epoch').disabled];`),
-            [true, 'Model · RF-DETR-Nano-Ceratium Test\nA training is running.', true]);
+            [true, 'Model · RF-DETR-Nano\nA training is running.', true]);
         // the four numbers lie two by two between the epochs and the bar, inside the window, and nothing in them is cut off
         assert.deepEqual(await f_v_page(`let a_el = [...document.querySelectorAll('.ml-metric')]; let a_o_rect = a_el.map(el => el.getBoundingClientRect());
             let o_body = o_test.f_el('.ml-dock-body').getBoundingClientRect(); let o_epoch = o_test.f_el('#ml-epoch').getBoundingClientRect(); let o_train = o_test.f_el('.ml-train').getBoundingClientRect();
@@ -1624,14 +1627,76 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
         assert.deepEqual([{ ...o_training, o_job: null }, o_training.o_job.n_progress_nor, await f_v_page(`return [o_test.a_s_dialog.splice(0), o_test.o_state.a_o_toast.map(o => o.s_type + ': ' + o.s_message)];`)],
             [{ o_job: null, a_a_s_metric: [], s_label: 'train', s_role: '', s_percent__aria: '', s_percent: '', s_percent__style: '', s_status: 'trained RF-DETR-Nano-Ceratium Test' }, 1,
                 [[s_question__train], ['success: Training finished: model "RF-DETR-Nano-Ceratium Test"']]]);
-        // the model is named like the entry that was chosen, and knows what it was made from
+        // the model is named after what it was made from, the base model and the dataset, and knows both
         let a_o_model = (await f_o_request(o_server, 'GET', '/api/model', { s_token })).v_body.a_o_model;
         let o_model__trained = a_o_model.find(o => o.n_id === o_training.o_job.n_o_model_n_id);
         assert.deepEqual([a_o_model.length, o_model__trained.s_name, o_model__trained.s_name__model_base, o_model__trained.n_o_dataset_n_id, o_model__trained.n_cnt__image], [2, 'RF-DETR-Nano-Ceratium Test', 'rfdetr_nano', 1, 5]);
-        // in this tab it cannot be chosen: here are the models that can be made
+        // in this tab it cannot be chosen: here are the models that can be fine-tuned
         await f_v_page(`await o_test.f_click('Model');`);
-        assert.deepEqual((await f_a_a_v_model()).map(a_v => a_v[0]), ['RF-DETR-Medium-Ceratium Test', 'RF-DETR-Nano-Ceratium Test', 'RF-DETR-Small-Ceratium Test', 'YOLOX-S-Ceratium Test']);
-        await f_v_page(`await o_test.f_key('Escape');`);
+        assert.deepEqual((await f_a_a_v_model()).map(a_v => a_v[0]), ['RF-DETR-Medium', 'RF-DETR-Nano', 'RF-DETR-Small', 'YOLOX-S']);
+
+        // ── a model that is not installed is installed by "train"; what goes wrong is said in the window ──
+        // the fake worker cannot install YOLOX while this file lies in its working folder
+        let s_path__broken = o_server.s_path__data + '/weight/fake_broken_yolox';
+        await Deno.writeTextFile(s_path__broken, '');
+        await f_v_page(`await o_test.f_choose('YOLOX-S');`);
+        let f_o_install = () => f_v_page(`let el = o_test.f_el('.ml-install'); let el_error = o_test.f_el('.ml-job-error');
+            return { s_label: el?.querySelector('.cockpit-label').textContent.trim() ?? '', s_text: el?.querySelector('.ml-install-text').textContent.trim() ?? '', s_error: el_error?.textContent.trim() ?? '' };`);
+        let f_s_version__yolox = async () => [(await f_o_request(o_server, 'GET', '/api/model_base', { s_token })).v_body.a_o_model_base.find(o => o.s_name === 'yolox_s').s_version__library,
+            await f_v_page(`return o_test.o_ml.a_o_model_base.find(o => o.s_name === 'yolox_s').s_version__library;`)];
+        let o_training__idle = { o_job: null, a_a_s_metric: [], s_label: 'train', s_role: '', s_percent__aria: '', s_percent: '', s_percent__style: '', s_status: '' };
+        let o_install__none = { s_label: '', s_text: '', s_error: '' };
+        await f_v_page(`o_test.a_s_dialog.length = 0; o_test.o_state.a_o_toast.length = 0;`);
+        await f_click__mouse('train');
+        // while it installs there are no numbers: the line the installation wrote last instead, and the bar says "installing"
+        await f_v_page(`await o_test.f_wait(() => o_test.o_ml.o_job?.s_status === 'installing' && o_test.o_ml.o_job.s_message !== '', 'the installation');`);
+        o_training = await f_o_training();
+        assert.deepEqual([o_training.o_job.s_name, o_training.o_job.s_name__model_base, { ...o_training, o_job: null }, await f_o_install()], ['YOLOX-S-Ceratium Test', 'yolox_s',
+            { ...o_training__idle, s_label: 'cancel training', s_role: 'progressbar', s_percent__aria: '0', s_percent: 'installing', s_percent__style: '0%' },
+            { s_label: 'installing YOLOX-S', s_text: 'Collecting loguru==0.8.0', s_error: '' }]);
+        assert.deepEqual(await f_a_s_tooltip__mouse('cancel training'), ['Training', 'The bar fills up as the training goes on. A model that is not installed yet is installed first. Click to cancel.']);
+        // nothing else can be chosen meanwhile
+        assert.deepEqual(await f_v_page(`return [o_test.f_el_button('Model').disabled, o_test.f_el('#ml-epoch').disabled];`), [true, true]);
+        await f_screenshot('6-tab-training-installing');
+        // the installation fails: what pip said stays in the window, above "train", and can be read to its end
+        await f_v_page(`await o_test.f_wait(() => o_test.o_ml.o_job?.s_status === 'error' && o_test.o_state.a_o_toast.length === 1, 'the installation failed', 12000);`);
+        let s_error__install = 'YOLOX-S could not be installed. pip ended with code 1: ERROR: No matching distribution found for loguru==0.8.0';
+        assert.deepEqual([await f_o_training(), await f_o_install(), await f_v_page(`let a_v = [o_test.a_s_dialog.splice(0), o_test.o_state.a_o_toast.splice(0).map(o => o.s_type + ': ' + o.s_message), o_test.o_ml.s_error,
+                o_test.f_el_button('train').disabled, o_test.f_el_button('Model').disabled];
+            o_test.o_ml.s_error = ''; return a_v;`), await f_s_version__yolox()], [
+            { ...o_training__idle, o_job: (await f_o_job__server()), s_status: 'training failed' }, { ...o_install__none, s_error: s_error__install },
+            [[s_question__train], ['error: The training failed. ' + s_error__install], 'The training failed. ' + s_error__install, false, false], [null, null]]);
+        assert.deepEqual(await f_v_page(`let el = o_test.f_el('.ml-job-error'); let o_rect = el.getBoundingClientRect(); let o_body = o_test.f_el('.ml-dock-body').getBoundingClientRect();
+            return [el.getAttribute('role'), o_rect.left >= o_body.left && o_rect.right <= o_body.right, o_rect.bottom <= o_test.f_el_button('train').getBoundingClientRect().top,
+                el.scrollWidth <= el.clientWidth, getComputedStyle(el).userSelect];`), ['alert', true, true, true, 'text']);
+        await f_screenshot('6-tab-training-install-error');
+
+        // "train" again tries again. a click on the bar cancels the installation, after a question of its own.
+        await Deno.remove(s_path__broken);
+        await f_click__mouse('train');
+        await f_v_page(`await o_test.f_wait(() => o_test.o_ml.o_job?.s_status === 'installing' && o_test.o_ml.s_activity === '', 'the second installation');`);
+        // the error of the training before is gone with it
+        assert.equal((await f_o_install()).s_error, '');
+        await f_v_page(`o_test.a_s_dialog.length = 0;`);
+        await f_click__mouse('cancel training');
+        await f_v_page(`await o_test.f_wait(() => o_test.o_ml.o_job?.s_status === 'cancelled' && o_test.o_ml.s_activity === '', 'installation cancelled');`);
+        assert.deepEqual([await f_v_page(`return o_test.a_s_dialog.splice(0);`), { ...(await f_o_training()), o_job: null }, await f_o_install(), await f_s_version__yolox()],
+            [['Cancel the installation? The training does not start.'], { ...o_training__idle, s_status: 'training cancelled' }, o_install__none, [null, null]]);
+
+        // the third time it is installed, and the training starts by itself. the list says that YOLOX-S is installed now.
+        await f_click__mouse('train');
+        await f_v_page(`await o_test.f_wait(() => o_test.o_ml.o_job?.s_status === 'running' && o_test.o_ml.o_job.n_epoch === 1, 'the training after the installation', ${(4 + N_SEC__EPOCH * 2 + 6) * 1000});`);
+        o_training = await f_o_training();
+        // YOLOX is not validated while it trains: after the first epoch its validation is still a dash
+        assert.deepEqual([o_training.a_a_s_metric[0], o_training.a_a_s_metric[3], o_training.s_percent.endsWith('% complete'), await f_o_install(), await f_s_version__yolox()],
+            [['epoch', '2/3', '', ''], ['validation', '—', '', ''], true, o_install__none, ['1.2.3', '1.2.3']]);
+        await f_v_page(`o_test.a_s_dialog.length = 0;`);
+        await f_click__mouse('cancel training');
+        await f_v_page(`await o_test.f_wait(() => o_test.o_ml.o_job?.s_status === 'cancelled' && o_test.o_ml.s_activity === '', 'training of YOLOX-S cancelled');`);
+        assert.deepEqual([await f_v_page(`return o_test.a_s_dialog.splice(0);`), (await f_o_request(o_server, 'GET', '/api/model', { s_token })).v_body.a_o_model.length], [[s_question__cancel], 2]);
+        await f_v_page(`await o_test.f_click('Model');`);
+        assert.deepEqual((await f_a_a_v_model()).at(-1), ['YOLOX-S', 'Megvii · 9.0 M parameters · 640 px · yolox 1.2.3', true]);
+        await f_v_page(`await o_test.f_choose('RF-DETR-Nano'); o_test.a_s_dialog.length = 0;`);
         await f_check_toast('training');
 
         // ── tab Inference: a trained model is chosen here, applied to the image, and deleted ──
@@ -1919,7 +1984,7 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
         await f_v_page(`await o_test.f_wait(() => o_test.o_ml.s_error !== '' && o_test.o_ml.s_activity === '', 'training refused');`);
         let a_v_refused = await f_v_page(`o_test.o_ml.s_error = ''; return [o_test.a_s_dialog.splice(0), o_test.o_state.a_o_toast.splice(0).map(o => o.s_type + ': ' + o.s_message), o_test.o_ml.o_job.s_status, o_test.f_el_button('train').disabled];`);
         assert.match(a_v_refused[1][0], /^error: Starting the training failed\. A training needs at least 2 images/);
-        assert.deepEqual([a_v_refused[0], a_v_refused[1].length, ...a_v_refused.slice(2)], [['This dataset has 0 images. A good model needs at least 20. Train anyway?'], 1, 'done', false]);
+        assert.deepEqual([a_v_refused[0], a_v_refused[1].length, ...a_v_refused.slice(2)], [['This dataset has 0 images. A good model needs at least 20. Train anyway?'], 1, 'cancelled', false]);
         await f_click__tab('Dataset');
 
         // ── with 20 images "train" does not ask ──
@@ -1972,7 +2037,7 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
         assert.equal(await f_a_v_ask(), null);
 
         await f_click__tab('Training');
-        assert.equal(await f_s_model(), 'RF-DETR-Nano-Diatomeen');
+        assert.equal(await f_s_model(), 'RF-DETR-Nano');
         await f_v_page(`o_test.a_s_dialog.length = 0;`);
         await f_click__mouse('train');
         await f_v_page(`await o_test.f_wait(() => o_test.o_ml.o_job?.n_o_dataset_n_id === 2 && ['preparing', 'running'].includes(o_test.o_ml.o_job.s_status) && o_test.o_ml.s_activity === '', 'training without a question');`);

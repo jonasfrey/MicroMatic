@@ -1188,8 +1188,9 @@ let f_o_model_base = function(s_name){
     return o_ml.a_o_model_base.find(function(o_model_base){ return o_model_base.s_name === s_name; }) || null;
 };
 
+// 'installing': the data server installs the base model before it trains it
 let f_b_job__active = function(){
-    return !!o_ml.o_job && (o_ml.o_job.s_status === 'preparing' || o_ml.o_job.s_status === 'running');
+    return !!o_ml.o_job && ['preparing', 'installing', 'running'].includes(o_ml.o_job.s_status);
 };
 
 // ask for the progress while a training runs
@@ -1198,8 +1199,13 @@ let f_watch_job = function(){
     if(!f_b_job__active()) return;
     n_id__timeout__job = setTimeout(async function(){
         try {
+            let b_installing = !!o_ml.o_job && o_ml.o_job.s_status === 'installing';
             let o_job = (await f_v_api('GET', '/api/train')).o_job;
             o_ml.o_job = o_job;
+            // an installation is over: the list says again what is installed
+            if(b_installing && (!o_job || o_job.s_status !== 'installing')){
+                o_ml.a_o_model_base = (await f_v_api('GET', '/api/model_base')).a_o_model_base;
+            }
             if(o_job && o_job.s_status === 'done'){
                 o_ml.a_o_model = (await f_v_api('GET', '/api/model')).a_o_model;
                 o_state.o_ml_config.n_id__model = o_job.n_o_model_n_id;
