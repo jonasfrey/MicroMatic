@@ -1,6 +1,6 @@
 import { o_state } from './index.js';
 import { o_component__icon } from './o_component__icon.js';
-import { o_ml, f_o_class, f_o_dataset__current, f_bbox_changed } from './o_ml.module.js';
+import { o_ml, f_o_class, f_bbox_changed } from './o_ml.module.js';
 import { f_o_camera_geometry, f_o_video_rect } from './camera_frame.module.js';
 import { f_o_rect__zoomed } from './zoom_live.module.js';
 import {
@@ -13,11 +13,11 @@ import {
     f_b_bbox__large_enough,
 } from './ml_bbox.module.js';
 
-// The image with its bounding boxes, after the drawing
-// 2026-11-19-pda_ui_ml_training_box_edit. While the ML Training window is
-// docked it lies exactly on the live image: boxes are drawn on what the camera
-// shows, and "capture" stores them with the camera image. A stored image opened
-// from the image list is shown in the same place.
+// A stored image with its bounding boxes, after the drawing
+// 2026-11-19-pda_ui_ml_training_box_edit. Boxes are drawn on a stored image
+// only (drawing 2026-11-29-pda_ui_mockup_ml_training_v2): the stage then lies in
+// the frame of o_component__ml_viewer.js. Over the live image the stage only
+// shows what the model found on it, and takes no pointer.
 //
 // drag on the image        draw a box in the active class; it may begin inside another box
 // click on the label       the box goes into edit mode: drag inside moves it, a corner resizes it.
@@ -34,9 +34,9 @@ import {
 // The label of a box is see-through writing while the box is left alone, so it
 // hides nothing of the image; under the pointer and in edit mode it is solid.
 //
-// The zoom of the live image (o_component__zoom_live.js) moves the image inside
-// the stage: the boxes and a stored image follow it. The left button stays with
-// the boxes, the wheel zooms and the middle button pans.
+// The zoom (o_component__zoom_live.js) moves the image inside the stage: the
+// boxes and the stored image follow it. The left button stays with the boxes,
+// the wheel zooms and the middle button pans.
 
 // how close to a corner a press still grabs the corner, in screen pixels
 let N_PX__HANDLE = 9;
@@ -105,10 +105,10 @@ let o_component__ml_stage = {
         };
     },
     computed: {
-        // the stage is there for a still image, and for the live image as soon as boxes can be drawn on it
+        // the stage is there for a stored image, and for the live image while it shows what the model found
         b_stage: function() {
             if(!o_state.o_panel_visibility.ml_training) return false;
-            return o_ml.b_still || (!!o_ml.o_person && !!f_o_dataset__current() && o_state.b_streaming__webcam);
+            return o_ml.b_still || (o_ml.a_o_prediction.length > 0 && o_state.b_streaming__webcam);
         },
         n_scl_x: function() {
             return o_ml.b_still ? o_ml.n_scl_x__still : this.n_scl_x__camera;
@@ -253,9 +253,9 @@ let o_component__ml_stage = {
             if(!o_bbox || !this.o_rect__view) return '';
             return f_s_hit(o_bbox, o_point.n_x, o_point.n_y, N_PX__HANDLE / this.o_rect__view.n_scl_x, N_PX__HANDLE / this.o_rect__view.n_scl_y);
         },
-        // while an image is on its way to the data server its boxes stay as they are
+        // boxes are drawn on a stored image, not on the live image
         f_b_locked: function() {
-            return o_ml.s_activity === 'capture';
+            return !o_ml.b_still;
         },
         f_edit: function(n_idx) {
             if(this.f_b_locked()) return;
@@ -308,6 +308,10 @@ let o_component__ml_stage = {
             this.f_measure();
             let o_point = this.f_o_point(o_evt);
             if(!o_point){
+                this.o_point__cursor = null;
+                return;
+            }
+            if(this.f_b_locked()){
                 this.o_point__cursor = null;
                 return;
             }
@@ -413,7 +417,6 @@ let o_component__ml_stage = {
     watch: {
         // the stage itself comes and goes, and every image has its own size
         b_stage: function(b_stage) {
-            document.body.classList.toggle('ml-annotating', b_stage);
             if(!b_stage){
                 this.f_abort();
                 this.o_point__cursor = null;
@@ -429,10 +432,13 @@ let o_component__ml_stage = {
         'o_ml.n_rev__camera': function() {
             this.f_measure__next();
         },
+        // the frame of a stored image is smaller than the live image
+        'o_ml.b_still': function() {
+            this.f_measure__next();
+        },
         'o_state.o_zoom__live': { handler: 'f_on_zoom', deep: true },
     },
     mounted: function() {
-        document.body.classList.toggle('ml-annotating', this.b_stage);
         this.f_measure__next();
         document.addEventListener('keydown', this.f_on_key);
         window.addEventListener('resize', this.f_measure);
@@ -440,7 +446,6 @@ let o_component__ml_stage = {
     },
     beforeUnmount: function() {
         this.f_end_drag();
-        document.body.classList.remove('ml-annotating');
         document.removeEventListener('keydown', this.f_on_key);
         window.removeEventListener('resize', this.f_measure);
         window.removeEventListener('toolbar-resize', this.f_measure);

@@ -255,6 +255,11 @@ let o_state = reactive({
         n_epoch: 50,
         // the base model "train" fine-tunes; '' until the data server has listed them
         s_name__model_base: '',
+        // the tab of the window that is shown: 'dataset' | 'annotation' | 'training' | 'inference'
+        s_tab: 'dataset',
+        // focus layers of a capture (ml_focus_layer.module.js): how many, and the motor steps between two of them
+        n_cnt__focus_layer: 1,
+        n_step__focus_layer: 20,
     },
 
     // microscope and objective in the top bar, the chosen one of each

@@ -1,10 +1,12 @@
-import { o_state, f_save_setting__debounced, f_n_motor__axis } from './index.js';
+import { o_state, f_save_setting__debounced } from './index.js';
 import { o_component__icon } from './o_component__icon.js';
 import { o_component__ml_stage } from './o_component__ml_stage.js';
-import { o_component__ml_library } from './o_component__ml_library.js';
+import { o_component__ml_viewer } from './o_component__ml_viewer.js';
+import { o_component__ml_class_list } from './o_component__ml_class_list.js';
 import { o_component__smart_selector } from './o_component__smart_selector.js';
 import { o_component__login } from './o_component__login.js';
-import { f_a_v__moved, f_s_date_time } from './smart_selector.module.js';
+import { f_s_date_time } from './smart_selector.module.js';
+import { N_CNT__FOCUS_LAYER_MAX, N_STEP__FOCUS_LAYER_MAX, f_n_cnt__focus_layer, f_n_step__focus_layer } from './ml_focus_layer.module.js';
 import {
     o_ml,
     N_BYTE__FREE_WARN,
@@ -18,66 +20,59 @@ import {
     f_create_dataset,
     f_rename_dataset,
     f_delete_dataset,
-    f_create_class,
-    f_update_class,
-    f_delete_class,
-    f_n_cnt__bbox__of_class,
-    f_reorder_class,
-    f_b_view__held,
-    f_discard_bbox__camera,
-    f_close_still,
-    f_save_bbox__now,
-    N_CNT__FOCUS_MAX,
     f_n_step__focus,
-    f_set_cnt__focus,
-    f_set_focus,
-    f_reset_focus,
+    f_preview_focus_layer,
+    f_cancel_focus,
     f_capture,
-    f_cancel_capture,
-    f_set_done,
+    f_open_image,
     f_s_url__thumbnail,
     f_export,
     f_b_job__active,
     f_o_model_base,
     f_train,
     f_cancel_train,
-    f_upload_model,
     f_select_model,
-    f_rename_model,
     f_delete_model,
     f_detect,
     f_watch_session,
 } from './o_ml.module.js';
 
-// ML Training: annotate what the camera shows, export the dataset, train a
-// model and apply it. Unlike every other window this one is docked to the
-// right edge: the image keeps the rest of the screen and nothing lies on it.
+// ML Training: collect images, draw the boxes on them, train a model and apply
+// it. Unlike every other window this one is docked to the right edge: the
+// image keeps the rest of the screen and nothing lies on it.
 //
-// Layout after the drawings 2026-11-19-pda_ui_mockup_ml_training,
-// ..._ml_training_box_edit and ..._ml_training_live_annotation: dataset,
-// classes with keys 1-9, the image captured last, focus points, capture,
-// export. Microscope, objective and slide are in the middle of the top bar
-// (o_component__hardware.js, drawing 2026-11-29-pda_ui_topbar_jonas_frey), who
-// is logged in at its right end. µm per px and px per step are stored with an
-// image as far as they are measured, the top bar does not show them.
-// Boxes are drawn on the live image (o_component__ml_stage.js). From the first
-// box on X and Y stay where they are; "capture" stores the camera image with
-// its boxes. Whoever moves X or Y before that is asked whether the boxes may go.
-// A capture with several focus points takes a while: the middle of the live
-// image says which focus point is being taken, no motor can be moved by hand,
-// and "cancel" stops it without keeping an image.
-// Draft, not in a drawing yet: the model row with the base model that is
-// fine-tuned and the epochs, "live" / "done"
-// for a stored image opened from the image list, and the message in the middle
-// of the image while a capture or a detection is running.
-// The login screen is o_component__login.js.
+// Layout after the drawing 2026-11-29-pda_ui_mockup_ml_training_v2: the window
+// has tabs, one for each step.
+//   Dataset     the dataset, its classes with the keys 1-9, export with its size
+//   Annotation  the image captured last and how many there are, the classes,
+//               the focus layers (how many, steps between them, preview), capture
+//   Training    the model that is trained, epochs, train. while a training runs:
+//               epoch, iterations, loss and validation, and "train" fills up as
+//               a progress bar
+//   Inference   draft, not in the drawing: a trained model is chosen, applied
+//               to the image and deleted. it cannot be changed.
+// Boxes are drawn on a stored image only, never on the live image: "capture"
+// stores the camera image and opens it in a frame of its own
+// (o_component__ml_viewer.js, the boxes: o_component__ml_stage.js). The images
+// of several focus layers form a focus group: a new box is created on all of
+// them, and each can then be changed by itself.
+// Microscope, objective and slide are in the middle of the top bar
+// (o_component__hardware.js), who is logged in at its right end; the login
+// screen is o_component__login.js.
+// Draft, not in a drawing: the message in the middle of the image while the
+// focus layers are visited or a detection is running, and the line below
+// "train" that says how the last training ended.
+
+// below this number of images "train" asks first: a model trained with fewer is rarely a good one
+let N_CNT__IMAGE_GOOD = 20;
 
 let o_component__ml_training = {
     name: 'component-ml-training',
     components: {
         ui_icon: o_component__icon,
         ml_stage: o_component__ml_stage,
-        ml_library: o_component__ml_library,
+        ml_viewer: o_component__ml_viewer,
+        ml_class_list: o_component__ml_class_list,
         smart_selector: o_component__smart_selector,
         ml_login: o_component__login,
     },
@@ -100,6 +95,13 @@ let o_component__ml_training = {
                 <span class="panel-state running" v-if="o_ml.s_activity !== ''">{{ o_ml.s_activity }}</span>
                 <button class="panel-close" @click="f_close" aria-label="Close ML Training">&times;</button>
             </div>
+            <div class="ml-tab-list" role="tablist" aria-label="ML Training" v-if="o_ml.o_person">
+                <button class="ml-tab" v-for="o_tab in a_o_tab" :key="o_tab.s_name" :class="{ active: s_tab === o_tab.s_name }" type="button" role="tab" data-control-skip
+                    :aria-selected="s_tab === o_tab.s_name" :aria-label="o_tab.s_label" :data-tooltip="o_tab.s_tooltip" @click="f_set_tab(o_tab.s_name)">
+                    <span class="ml-tab-title">{{ o_tab.s_label }}</span>
+                    <span class="ml-tab-value" v-if="o_tab.s_value">{{ o_tab.s_value }}</span>
+                </button>
+            </div>
             <div class="ml-dock-body">
                 <p class="cockpit-status error" role="alert" v-if="o_ml.b_probed && !o_ml.b_reachable"
                     data-tooltip="Data server offline&#10;Start it in a terminal with: deno task launch">data server offline</p>
@@ -108,174 +110,155 @@ let o_component__ml_training = {
                 <p class="cockpit-status warning" role="status" v-else-if="b_disk_low"
                     data-tooltip="Disk space&#10;Below 1 GB the data server accepts no new image.">{{ s_byte__free }} free</p>
 
-                <template v-if="o_ml.o_person">
-                    <div class="cockpit-section">
+                <template v-if="o_ml.o_person && s_tab === 'dataset'">
+                    <div class="cockpit-section ml-section--first">
                         <div class="cockpit-section-head">
                             <span class="cockpit-label ml-label"><ui_icon s_name="dataset" /> dataset</span>
                         </div>
                         <smart_selector class="ml-dataset" s_name__kind="dataset" :a_o_object="o_ml.a_o_dataset" :n_id="o_state.o_ml_config.n_id__dataset"
-                            :a_o_field="a_o_field__dataset" :n_len__max="24" :s_tooltip="s_tooltip__dataset" :f_s_url__thumbnail="f_s_url__thumbnail__dataset"
+                            :a_o_field="a_o_field__name" :n_len__max="34" :s_tooltip="s_tooltip__dataset" :f_s_url__thumbnail="f_s_url__thumbnail__dataset"
                             :f_select="f_select_dataset" :f_b_create="f_b_create_dataset" :f_b_update="f_b_update_dataset" :f_delete="f_delete_dataset"
                             :f_refresh="f_refresh_dataset_list__quiet" />
                     </div>
-
-                    <div class="cockpit-section" v-if="o_dataset">
-                        <div class="cockpit-section-head">
-                            <span class="cockpit-label">classes</span>
-                            <span class="ui-info" tabindex="0" role="note" data-tooltip="Classes&#10;Keys 1 to 9 choose the class of the next box and change the class of the box in edit mode."></span>
-                        </div>
-                        <div ref="el_class_list" class="ml-class-list cockpit-list">
-                            <div class="ml-class" v-for="(o_class, n_idx) in o_ml.a_o_class" :key="o_class.n_id" :data-id="o_class.n_id"
-                                :class="{ active: o_class.n_id === o_ml.n_id__class__active, moving: o_class.n_id === n_id__class__moving }" @click="o_ml.n_id__class__active = o_class.n_id">
-                                <span class="ml-class-key">{{ n_idx < 9 ? n_idx + 1 : '' }}</span>
-                                <input class="ml-class-color" type="color" data-control-skip :value="o_class.s_color_hex" :aria-label="'Colour of ' + o_class.s_name"
-                                    @change="f_on_class_color(o_class, $event)" />
-                                <input class="ml-class-name" type="text" data-control-skip :value="o_class.s_name" :aria-label="'Name of class ' + (n_idx + 1)" maxlength="50"
-                                    @change="f_on_class_name(o_class, $event)" @keydown.enter="$event.target.blur()" />
-                                <button class="cockpit-icon-button ml-class-order" data-control-skip @click.stop @pointerdown.stop.prevent="f_on_order_down(o_class, $event)"
-                                    @keydown.up.prevent="f_move_class(o_class, -1)" @keydown.down.prevent="f_move_class(o_class, 1)"
-                                    :aria-label="'Change order of class ' + o_class.s_name"
-                                    data-tooltip="Change order&#10;Drag up or down, or press the arrow keys. The keys 1 to 9 follow the order."><ui_icon s_name="order" /></button>
-                                <button class="cockpit-icon-button danger" @click.stop="f_delete_class(o_class)" :aria-label="'Delete class ' + o_class.s_name" data-tooltip="Delete this class"><ui_icon s_name="trash" /></button>
-                            </div>
-                            <div class="ml-class ml-class--new">
-                                <span class="ml-class-key">{{ o_ml.a_o_class.length < 9 ? o_ml.a_o_class.length + 1 : '' }}</span>
-                                <input class="ml-class-name" type="text" data-control-skip aria-label="New class name" placeholder="new class" maxlength="50"
-                                    v-model="s_name__class__new" @keyup.enter="f_create_class" @blur="f_create_class" />
-                            </div>
-                        </div>
+                    <ml_class_list v-if="o_dataset" />
+                    <div class="cockpit-footer" v-if="o_dataset">
+                        <button class="btn-small ml-wide" @click="f_export" :disabled="o_ml.s_activity !== ''" aria-label="export"
+                            :data-tooltip="s_tooltip__export"><ui_icon s_name="download" /> export<template v-if="s_byte__export"> ({{ s_byte__export }})</template></button>
                     </div>
+                </template>
 
-                    <div class="cockpit-section" v-if="o_dataset">
-                        <div class="cockpit-section-head">
-                            <span class="cockpit-label">images</span>
-                            <span class="cockpit-readout" data-tooltip="Images&#10;done / all. Only images marked as done are exported and used for training. A captured image is done.">{{ o_dataset.n_cnt__image__done }}/{{ o_dataset.n_cnt__image }}</span>
-                        </div>
-                        <div class="ml-image-row">
-                            <button class="ml-thumbnail" @click="o_ml.b_library = !o_ml.b_library" :disabled="!o_ml.a_o_image.length" aria-label="Images"
-                                data-tooltip="Images&#10;The image captured last. Click to see all images of the dataset.">
+                <p class="cockpit-status ml-section--first" role="status" v-else-if="o_ml.o_person && !o_dataset && s_tab !== 'inference'"
+                    data-tooltip="No dataset&#10;Select or create a dataset in the tab Dataset.">no dataset</p>
+
+                <template v-else-if="o_ml.o_person && s_tab === 'annotation'">
+                    <div class="cockpit-section ml-section--first">
+                        <button class="ml-image-card" type="button" @click="f_open_image__last" :disabled="!o_image__last || o_ml.s_activity !== ''" aria-label="Images"
+                            data-tooltip="Images&#10;The image captured last, and how many images the dataset has. Click to see the stored images and to draw their boxes.">
+                            <span class="ml-thumbnail">
                                 <img v-if="s_url__thumbnail" :src="s_url__thumbnail" alt="" draggable="false" />
                                 <ui_icon v-else s_name="image" />
-                            </button>
-                            <div class="ml-image-action">
-                                <span class="cockpit-status" :class="{ running: o_ml.s_status__save === 'saving', error: o_ml.s_status__save === 'error', warning: b_view__held && o_ml.s_status__save !== 'error' }"
-                                    role="status" :data-tooltip="b_view__held ? 'X and Y are locked\\nBoxes are drawn on this field of view. Capture stores them. Whoever moves X or Y before that is asked whether they may be lost.' : null">{{ s_status__stage }}</span>
-                                <div class="cockpit-row cockpit-row--wrap">
-                                    <button class="btn-small" v-if="o_ml.b_still" @click="f_close_still" :disabled="o_ml.s_activity !== ''" aria-label="live" data-tooltip="Live&#10;Back to the live image."><ui_icon s_name="video" /> live</button>
-                                    <button class="btn-small" v-if="o_ml.o_image" :class="{ active: o_ml.o_image.b_done }" @click="f_toggle_done" :disabled="o_ml.s_activity !== ''" aria-label="done"
-                                        data-tooltip="Done&#10;Only an image marked as done is exported and used for training."><ui_icon s_name="check" /> done</button>
-                                    <button class="btn-small" v-if="o_ml.s_status__save === 'error'" @click="f_save_bbox__now" aria-label="retry">retry</button>
-                                    <button class="cockpit-icon-button" v-if="o_ml.a_o_prediction.length" :class="{ active: o_ml.b_prediction }" @click="o_ml.b_prediction = !o_ml.b_prediction"
-                                        aria-label="Show predictions" :aria-pressed="o_ml.b_prediction" data-tooltip="Show or hide the predictions"><ui_icon s_name="detection" /></button>
-                                </div>
-                            </div>
-                        </div>
+                            </span>
+                            <span class="ml-image-count">
+                                <span class="cockpit-label">images</span>
+                                <span class="cockpit-readout">{{ o_dataset.n_cnt__image__done }}/{{ o_dataset.n_cnt__image }}</span>
+                            </span>
+                        </button>
                     </div>
-
-                    <div class="cockpit-section" v-if="o_dataset">
+                    <ml_class_list />
+                    <div class="cockpit-footer">
                         <div class="cockpit-section-head">
-                            <button class="ml-fold" data-control-skip @click="b_focus = !b_focus" :aria-expanded="b_focus" aria-label="Focus points"
-                                data-tooltip="Focus points&#10;Experimental. Several focus points on one field of view: capture takes one image at each of them, all with the same boxes. With one point the image is taken where the focus is.">
-                                <ui_icon s_name="chevron" /><span class="cockpit-label">focus points</span></button>
-                            <input class="ml-focus-count" v-if="b_focus" type="number" data-control-skip min="1" :max="N_CNT__FOCUS_MAX" step="1" aria-label="Number of focus points"
-                                :value="o_ml.n_cnt__focus" @change="f_on_focus_count" />
-                            <span class="cockpit-readout" v-else-if="o_ml.n_cnt__focus > 1">{{ o_ml.n_cnt__focus }}</span>
+                            <span class="cockpit-label">focus layers</span>
+                            <span class="ui-info" tabindex="0" role="note" data-tooltip="Focus layers&#10;With more than one, capture takes one image at each of them: the focus motor moves the given number of steps from layer to layer, around the focus as it is. A new box is then created on all these images."></span>
                         </div>
-                        <div class="ml-focus-list" v-if="b_focus && o_ml.n_cnt__focus > 1">
-                            <div class="ml-focus" v-for="(n_step, n_idx) in o_ml.a_n_step__focus" :key="n_idx">
-                                <span class="ml-focus-number">{{ n_idx + 1 }}</span>
-                                <span class="cockpit-readout" :class="{ dim: n_step === null }">{{ n_step === null ? '—' : n_step }}</span>
-                                <button class="btn-small" @click="f_set_focus(n_idx)" :disabled="n_step__focus === null || o_ml.s_activity !== ''" :aria-label="'Set focus point ' + (n_idx + 1)"
-                                    :data-tooltip="'Set\\n' + (n_step__focus === null ? 'Connect the microcontroller: the position of the Z motor is not known.' : 'The focus as it is now becomes this focus point.')">set</button>
-                            </div>
+                        <div class="cockpit-row ml-focus-row">
+                            <label for="ml-focus-count" class="cockpit-label">n</label>
+                            <input id="ml-focus-count" type="number" data-control-skip min="1" :max="N_CNT__FOCUS_LAYER_MAX" step="1" aria-label="Number of focus layers"
+                                v-model.number="o_state.o_ml_config.n_cnt__focus_layer" @change="f_on_focus_change" :disabled="o_ml.s_activity !== ''" />
+                            <label for="ml-focus-step" class="cockpit-label">steps</label>
+                            <input id="ml-focus-step" type="number" data-control-skip min="1" :max="N_STEP__FOCUS_LAYER_MAX" step="1" aria-label="Steps between two focus layers"
+                                v-model.number="o_state.o_ml_config.n_step__focus_layer" @change="f_on_focus_change" :disabled="o_ml.s_activity !== ''" />
+                            <button class="btn-small" @click="f_preview_focus_layer" :disabled="s_reason__preview !== ''" aria-label="preview" :data-tooltip="s_tooltip__preview">preview</button>
+                        </div>
+                        <button class="btn-small ml-wide ml-capture" @click="f_capture" :disabled="b_capture_blocked" aria-label="capture" :data-tooltip="s_tooltip__capture"><ui_icon s_name="capture_image" /> capture</button>
+                    </div>
+                </template>
+
+                <template v-else-if="o_ml.o_person && s_tab === 'training'">
+                    <div class="cockpit-section ml-section--first">
+                        <div class="cockpit-section-head">
+                            <span class="cockpit-label ml-label"><ui_icon s_name="brain" /> model</span>
+                        </div>
+                        <smart_selector class="ml-model" s_name__kind="model" s_icon="brain" s_icon__option="brain" :a_o_object="a_o_model__new" :n_id="n_id__model__new"
+                            :a_o_field="a_o_field__name" :n_len__max="34" :s_tooltip="s_tooltip__model__new" :s_disabled="b_job_active ? 'A training is running.' : ''"
+                            :f_s_detail="f_s_detail__model__new" :f_select="f_select_model__new" />
+                    </div>
+                    <div class="cockpit-section">
+                        <div class="cockpit-field ml-field--epoch" data-tooltip="Epochs&#10;How many times the training goes through all images.">
+                            <label for="ml-epoch">epochs</label>
+                            <input id="ml-epoch" type="number" data-control-skip min="1" max="1000" step="1" :disabled="b_job_active"
+                                v-model.number="o_state.o_ml_config.n_epoch" @change="f_on_epoch_change" />
                         </div>
                     </div>
-
-                    <div class="cockpit-section" v-if="o_dataset">
-                        <button class="btn-small ml-capture" @click="f_capture" :disabled="b_capture_blocked" aria-label="capture" :data-tooltip="s_tooltip__capture"><ui_icon s_name="capture_image" /> capture</button>
-                    </div>
-
-                    <div class="cockpit-footer" v-if="o_dataset">
-                        <button class="btn-small" @click="f_export" :disabled="o_ml.s_activity !== ''" aria-label="export"
-                            data-tooltip="Export&#10;Download the images marked as done in YOLO format (tar)."><ui_icon s_name="download" /> export</button>
-                        <div class="cockpit-section-head ml-head--model">
-                            <span class="cockpit-label">model</span>
-                            <span class="cockpit-readout dim" data-tooltip="Draft&#10;This part of the window is not drawn yet.">draft</span>
+                    <div class="ml-metric-grid" role="group" aria-label="Training progress" v-if="b_job_active">
+                        <div class="ml-metric" v-for="o_metric in a_o_metric" :key="o_metric.s_label" :data-tooltip="o_metric.s_tooltip">
+                            <span class="cockpit-label">{{ o_metric.s_label }}</span>
+                            <span class="ml-metric-value">{{ o_metric.s_value }}</span>
+                            <span class="ml-metric-trend" :class="{ good: o_metric.b_good, bad: !o_metric.b_good }" v-if="o_metric.s_trend">{{ o_metric.s_trend }}</span>
                         </div>
-                        <smart_selector class="ml-model" s_name__kind="model" :a_o_object="o_ml.a_o_model" :n_id="o_state.o_ml_config.n_id__model"
-                            :a_o_field="a_o_field__model" :n_len__max="24" :s_tooltip="s_tooltip__model" :f_s_detail="f_s_detail__model"
-                            :f_select="f_select_model" :f_b_update="f_b_update_model" :f_delete="f_delete_model"
-                            :f_create="f_pick_model_file" s_label__create="upload .pt file" s_tooltip__create="Upload a YOLO .pt file trained elsewhere. Train makes a model from this dataset." />
-                        <input ref="el_file__model" class="sr-only" type="file" accept=".pt" data-control-skip tabindex="-1" aria-label="Upload model" @change="f_on_model_file" />
-                        <button class="btn-small" @click="f_detect" :disabled="!o_state.o_ml_config.n_id__model || o_ml.s_activity !== ''" aria-label="detect objects"
+                    </div>
+                    <div class="cockpit-footer">
+                        <div class="cockpit-status" :class="{ error: o_ml.o_job.s_status === 'error' }" role="status" v-if="s_status__job">{{ s_status__job }}</div>
+                        <button class="btn-small ml-wide ml-train" v-if="!b_job_active" @click="f_train" :disabled="o_ml.s_activity !== '' || !b_model_base__installed" aria-label="train"
+                            :data-tooltip="s_tooltip__train"><ui_icon s_name="ml_brain_gear" /> train</button>
+                        <button class="btn-small ml-wide ml-train ml-train--running" v-else @click="f_cancel_train" :disabled="o_ml.s_activity !== ''" aria-label="cancel training"
+                            :style="{ '--ml-progress': n_percent__job + '%' }" role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="n_percent__job"
+                            data-tooltip="Training&#10;The bar fills up as the training goes on. Click to cancel it."><ui_icon s_name="ml_brain_gear" /> train<span class="ml-train-percent">{{ n_percent__job }}% complete</span></button>
+                    </div>
+                </template>
+
+                <template v-else-if="o_ml.o_person && s_tab === 'inference'">
+                    <div class="cockpit-section ml-section--first">
+                        <div class="cockpit-section-head">
+                            <span class="cockpit-label ml-label"><ui_icon s_name="brain" /> model</span>
+                            <span class="cockpit-readout dim" data-tooltip="Draft&#10;This tab is not drawn yet.">draft</span>
+                        </div>
+                        <smart_selector class="ml-model" s_name__kind="model" s_icon="brain" s_icon__option="brain" :a_o_object="o_ml.a_o_model" :n_id="o_state.o_ml_config.n_id__model"
+                            :a_o_field="a_o_field__name" :n_len__max="34" :s_tooltip="s_tooltip__model" :f_s_detail="f_s_detail__model"
+                            :f_select="f_select_model" :f_delete="f_delete_model" />
+                    </div>
+                    <div class="cockpit-footer">
+                        <div class="cockpit-row" v-if="o_ml.a_o_prediction.length">
+                            <span class="cockpit-status cockpit-grow" role="status">{{ o_ml.a_o_prediction.length }}{{ o_ml.a_o_prediction.length === 1 ? ' prediction' : ' predictions' }}</span>
+                            <button class="cockpit-icon-button" :class="{ active: o_ml.b_prediction }" @click="o_ml.b_prediction = !o_ml.b_prediction"
+                                aria-label="Show predictions" :aria-pressed="o_ml.b_prediction" data-tooltip="Show or hide the predictions"><ui_icon s_name="detection" /></button>
+                        </div>
+                        <button class="btn-small ml-wide" @click="f_detect" :disabled="!o_state.o_ml_config.n_id__model || o_ml.s_activity !== ''" aria-label="detect objects"
                             data-tooltip="Detect objects&#10;Apply the chosen model to the image. What it finds is shown dashed and is never saved. On the live image it goes as soon as X or Y moves."><ui_icon s_name="detection" /> detect objects</button>
-                        <div class="cockpit-field" :data-tooltip="s_tooltip__model_base">
-                            <label for="ml-model-base">fine-tune</label>
-                            <select id="ml-model-base" data-control-skip aria-label="Model to fine-tune" :disabled="b_job_active"
-                                v-model="o_state.o_ml_config.s_name__model_base" @change="f_save_config">
-                                <option v-for="o_model_base in o_ml.a_o_model_base" :key="o_model_base.s_name" :value="o_model_base.s_name">{{ o_model_base.s_label }}{{ o_model_base.s_version__library ? '' : ' · not installed' }}</option>
-                            </select>
-                        </div>
-                        <div class="cockpit-status ml-model-base" role="note" v-if="o_model_base">{{ s_detail__model_base }}</div>
-                        <div class="cockpit-row">
-                            <div class="cockpit-field ml-field--epoch" data-tooltip="Epochs&#10;How many times the training goes through all images.">
-                                <label for="ml-epoch">epochs</label>
-                                <input id="ml-epoch" type="number" data-control-skip min="1" max="1000" step="1" v-model.number="o_state.o_ml_config.n_epoch" @change="f_on_epoch_change" />
-                            </div>
-                            <button class="btn-small cockpit-grow" v-if="!b_job_active" @click="f_train" :disabled="o_ml.s_activity !== '' || !b_model_base__installed" aria-label="train"
-                                :data-tooltip="s_tooltip__train"><ui_icon s_name="ml_brain_gear" /> train</button>
-                            <button class="btn-small cockpit-grow" v-else @click="f_cancel_train" aria-label="cancel training" data-tooltip="Cancel the running training"><ui_icon s_name="stop" /> cancel</button>
-                        </div>
-                        <div class="cockpit-status" :class="s_class__job" role="status" v-if="s_status__job">{{ s_status__job }}</div>
                     </div>
                 </template>
             </div>
         </section>
 
         <teleport to="body">
-            <div class="ml-ask-backdrop" v-if="o_ml.b_ask__leave" @pointerdown.self="f_stay">
-                <div class="ml-ask" role="alertdialog" aria-modal="true" aria-labelledby="ml-ask-text" @keydown.escape="f_stay">
-                    <p id="ml-ask-text">Are you sure to leave the current field of view? Annotation data is going to be lost.</p>
-                    <div class="ml-ask-row">
-                        <button ref="el_stay" class="btn-small" data-control-skip @click="f_stay" aria-label="stay"
-                            data-tooltip="Stay&#10;Keep the boxes. X and Y stay locked until capture has stored them.">stay</button>
-                        <button class="btn-small danger" data-control-skip @click="f_leave" aria-label="leave"
-                            data-tooltip="Leave&#10;Discard the boxes on the camera image. X and Y are free again.">leave</button>
-                    </div>
-                </div>
-            </div>
-            <div class="ml-progress-backdrop" v-if="o_progress__stage">
+            <div class="ml-progress-backdrop" :class="{ 'ml-progress-backdrop--preview': o_ml.o_progress__focus && o_ml.o_progress__focus.b_preview }" v-if="o_progress__stage">
                 <div class="ml-progress" role="status" :data-tooltip="o_progress__stage.s_tooltip">
                     <span class="ml-progress-spinner" aria-hidden="true"></span>
-                    <span class="ml-progress-text" :class="{ 'ml-progress-text--capture': o_ml.o_progress__capture }">{{ o_progress__stage.s_text }}</span>
-                    <button class="btn-small" v-if="o_ml.o_progress__capture" data-control-skip @click="f_cancel_capture" :disabled="o_ml.o_progress__capture.b_cancel || o_ml.o_progress__capture.b_return" aria-label="cancel"
-                        data-tooltip="Cancel&#10;Stop taking images. No image of this capture is kept, the boxes stay on the image.">cancel</button>
+                    <span class="ml-progress-text" :class="{ 'ml-progress-text--capture': o_ml.o_progress__focus }">{{ o_progress__stage.s_text }}</span>
+                    <button class="btn-small" v-if="o_ml.o_progress__focus" data-control-skip @click="f_cancel_focus" :disabled="o_ml.o_progress__focus.b_cancel || o_ml.o_progress__focus.b_return" aria-label="cancel"
+                        data-tooltip="Cancel&#10;Stop the focus motor. No image of this capture is kept.">cancel</button>
                 </div>
             </div>
         </teleport>
 
+        <ml_viewer />
         <ml_stage />
-        <ml_library />
     `,
     data: function() {
         return {
             o_state: o_state,
             o_ml: o_ml,
-            N_CNT__FOCUS_MAX: N_CNT__FOCUS_MAX,
-            b_class__creating: false,
-            s_name__class__refused: '',
-            s_name__class__new: '',
-            a_o_field__dataset: [{ s_key: 's_name', s_label: 'name', n_len__max: 100 }],
-            a_o_field__model: [{ s_key: 's_name', s_label: 'name', n_len__max: 100 }],
-            // the class whose order handle is dragged, 0 for none
-            n_id__class__moving: 0,
-            // the focus points are experimental: folded away until they are asked for
-            b_focus: false,
+            N_CNT__FOCUS_LAYER_MAX: N_CNT__FOCUS_LAYER_MAX,
+            N_STEP__FOCUS_LAYER_MAX: N_STEP__FOCUS_LAYER_MAX,
+            a_o_field__name: [{ s_key: 's_name', s_label: 'name', n_len__max: 100 }],
         };
     },
     computed: {
         o_dataset: function() {
             return f_o_dataset__current();
+        },
+        // the tabs in the order of the work; s_value: what a tab says below its title
+        a_o_tab: function() {
+            let o_dataset = this.o_dataset;
+            return [
+                { s_name: 'dataset', s_label: 'Dataset', s_value: o_dataset ? o_dataset.s_name : '', s_tooltip: 'Dataset\nThe dataset, its classes and its export.' + (o_dataset ? '\nChosen: ' + o_dataset.s_name : '') },
+                { s_name: 'annotation', s_label: 'Annotation', s_value: '', s_tooltip: 'Annotation\nCapture images and draw the boxes on them.' },
+                { s_name: 'training', s_label: 'Training', s_value: '', s_tooltip: 'Training\nTrain a model with the images of the dataset.' },
+                { s_name: 'inference', s_label: 'Inference', s_value: '', s_tooltip: 'Inference · draft\nApply a trained model to the image. This tab is not drawn yet.' },
+            ];
+        },
+        s_tab: function() {
+            let s_tab = o_state.o_ml_config.s_tab;
+            return this.a_o_tab.some(function(o_tab){ return o_tab.s_name === s_tab; }) ? s_tab : 'dataset';
         },
         b_disk_low: function() {
             return o_ml.n_byte__free !== null && o_ml.n_byte__free < N_BYTE__FREE_WARN;
@@ -286,32 +269,59 @@ let o_component__ml_training = {
         s_tooltip__dataset: function() {
             let o_dataset = this.o_dataset;
             if(!o_dataset) return 'Every image and every class belongs to a dataset.';
-            return 'Created by ' + o_dataset.s_name__person + ' · ' + o_dataset.n_cnt__image__done + '/' + o_dataset.n_cnt__image + ' images done';
+            return 'Created by ' + o_dataset.s_name__person + ' · ' + o_dataset.n_cnt__image + (o_dataset.n_cnt__image === 1 ? ' image' : ' images');
+        },
+        // the size of the export, '' while the data server has not said it
+        s_byte__export: function() {
+            let o_export = o_ml.o_export;
+            if(!o_export || !Number.isFinite(o_export.n_byte)) return '';
+            let n_mb = o_export.n_byte / (1024 * 1024);
+            if(n_mb >= 1024) return (n_mb / 1024).toFixed(1) + ' GB';
+            return (n_mb >= 10 ? Math.round(n_mb) : n_mb.toFixed(1)) + ' MB';
+        },
+        s_tooltip__export: function() {
+            let o_export = o_ml.o_export;
+            return 'Export\nDownload the images of the dataset with their boxes in YOLO format (tar)'
+                + (o_export ? ': ' + o_export.n_cnt__image + (o_export.n_cnt__image === 1 ? ' image.' : ' images.') : '.');
         },
         b_capture_blocked: function() {
             return o_ml.s_activity !== '' || f_a_s_reason__capture().length > 0;
         },
+        n_cnt__focus_layer: function() {
+            return f_n_cnt__focus_layer(o_state.o_ml_config.n_cnt__focus_layer);
+        },
         s_tooltip__capture: function() {
             let a_s_reason = f_a_s_reason__capture();
             if(a_s_reason.length) return 'Capture\n' + a_s_reason.join('\n');
-            return 'Capture\nStore the camera image with its boxes in the dataset'
-                + (o_ml.n_cnt__focus > 1 ? ', one image at each of the ' + o_ml.n_cnt__focus + ' focus points.' : '.')
-                + ' Without a box it is an example without objects.';
+            return 'Capture\nStore the camera image in the dataset'
+                + (this.n_cnt__focus_layer > 1 ? ', one image at each of the ' + this.n_cnt__focus_layer + ' focus layers' : '')
+                + '. It opens then, to draw its boxes.';
         },
-        // how far a capture with several focus points is
-        s_progress__capture: function() {
-            let o_progress = o_ml.o_progress__capture;
-            if(!o_progress) return '';
-            if(o_progress.b_cancel) return 'cancelling';
-            if(o_progress.b_return) return 'returning focus';
-            return 'capturing focus point ' + (o_progress.n_idx + 1) + '/' + o_progress.n_cnt;
+        // why the focus layers cannot be previewed right now, '' when they can
+        s_reason__preview: function() {
+            if(o_ml.s_activity !== '') return 'Wait until "' + o_ml.s_activity + '" has finished.';
+            if(this.n_cnt__focus_layer < 2) return 'With one layer the image is taken where the focus is.';
+            if(o_ml.o_image) return 'A stored image is shown. Close it first to see the live image.';
+            if(f_n_step__focus() === null) return 'Focus layers need the Z motor. Connect the microcontroller.';
+            return '';
+        },
+        s_tooltip__preview: function() {
+            return 'Preview\n' + (this.s_reason__preview || 'The focus motor stays a moment on each focus layer and comes back: the live image shows what capture would take. Nothing is stored.');
         },
         // what the middle of the image says while the application is at work on it: { s_text, s_tooltip }, null otherwise
         o_progress__stage: function() {
-            if(o_ml.o_progress__capture) return {
-                s_text: this.s_progress__capture,
-                s_tooltip: 'Capture · draft\nOne image is taken at each focus point. Until the last one is stored no motor can be moved.',
-            };
+            let o_progress = o_ml.o_progress__focus;
+            if(o_progress){
+                let s_text = (o_progress.b_preview ? 'focus layer ' : 'capturing focus layer ') + (o_progress.n_idx + 1) + '/' + o_progress.n_cnt;
+                if(o_progress.b_cancel) s_text = 'cancelling';
+                else if(o_progress.b_return) s_text = 'returning focus';
+                return {
+                    s_text,
+                    s_tooltip: o_progress.b_preview
+                        ? 'Preview · draft\nThe focus motor visits every focus layer. Until it is back no motor can be moved.'
+                        : 'Capture · draft\nOne image is taken at each focus layer. Until the last one is stored no motor can be moved.',
+                };
+            }
             if(o_ml.s_activity === 'detect') return {
                 s_text: 'detecting objects',
                 s_tooltip: 'Detect objects · draft\nThe model looks for objects on the image. On the live image nothing is shown when X or Y moves meanwhile.',
@@ -320,41 +330,10 @@ let o_component__ml_training = {
         },
         // the image captured last
         o_image__last: function() {
-            let o_image__last = null;
-            for(let o_image of o_ml.a_o_image){
-                if(!o_image__last || o_image.n_id > o_image__last.n_id) o_image__last = o_image;
-            }
-            return o_image__last;
+            return o_ml.a_o_image.length ? o_ml.a_o_image[o_ml.a_o_image.length - 1] : null;
         },
         s_url__thumbnail: function() {
             return f_s_url__thumbnail(this.o_image__last);
-        },
-        // boxes on the camera image hold the field of view
-        b_view__held: function() {
-            return f_b_view__held();
-        },
-        // what is on the stage, and whether X and Y are locked for it
-        s_status__stage: function() {
-            let n_cnt = o_ml.a_o_bbox.length;
-            let a_s_part = [];
-            let n_cnt__prediction = o_ml.a_o_prediction.length;
-            if(o_ml.o_image) a_s_part.push('image ' + o_ml.o_image.n_id);
-            if(n_cnt > 0 || o_ml.o_image) a_s_part.push(n_cnt + (n_cnt === 1 ? ' box' : ' boxes'));
-            if(n_cnt__prediction > 0) a_s_part.push(n_cnt__prediction + (n_cnt__prediction === 1 ? ' prediction' : ' predictions'));
-            if(o_ml.s_status__save) a_s_part.push(o_ml.s_status__save);
-            if(this.b_view__held) a_s_part.push('x · y locked');
-            return a_s_part.join(' · ');
-        },
-        n_step__focus: function() {
-            return f_n_step__focus();
-        },
-        // where X and Y stand: the focus points belong to one field of view
-        s_position__view: function() {
-            return ['x', 'y'].map(function(s_axis) {
-                let n_motor = f_n_motor__axis(s_axis, true);
-                let o_motor = n_motor === null ? null : o_state.a_o_motor[n_motor];
-                return o_motor && Number.isFinite(o_motor.n_position) ? o_motor.n_position : '';
-            }).join(':');
         },
         b_job_active: function() {
             return f_b_job__active();
@@ -366,12 +345,25 @@ let o_component__ml_training = {
         b_model_base__installed: function() {
             return !!this.o_model_base && !!this.o_model_base.s_version__library;
         },
+        // what "train" can make: one model for every base model, named after it and the dataset.
+        // a model that is trained already is not among them: it is applied in the tab Inference.
+        a_o_model__new: function() {
+            let o_self = this;
+            return o_ml.a_o_model_base.map(function(o_model_base, n_idx){
+                return { n_id: n_idx + 1, s_name: o_self.f_s_name__model(o_model_base), o_model_base };
+            });
+        },
+        n_id__model__new: function() {
+            let o_model__new = this.a_o_model__new.find(function(o){ return o.o_model_base.s_name === o_state.o_ml_config.s_name__model_base; });
+            return o_model__new ? o_model__new.n_id : 0;
+        },
         // exactly what is fine-tuned: the weights, who published them, what they were trained on,
         // how large the network is, the image it is trained with, and the library that trains it
-        s_detail__model_base: function() {
+        s_tooltip__model__new: function() {
             let o_model_base = this.o_model_base;
-            if(!o_model_base) return '';
-            return [
+            if(!o_model_base) return 'The model a training makes.';
+            return 'Fine-tuned from ' + [
+                o_model_base.s_label,
                 o_model_base.s_name_file__weight,
                 o_model_base.s_publisher,
                 o_model_base.s_pretrained,
@@ -381,75 +373,93 @@ let o_component__ml_training = {
                 o_model_base.s_license,
             ].join(' · ');
         },
-        s_tooltip__model_base: function() {
-            let o_model_base = this.o_model_base;
-            let s_tooltip = 'Fine-tune\nThe pretrained model a training starts from. The trained model keeps its kind and is applied the same way.';
-            if(o_model_base && !o_model_base.s_version__library){
-                s_tooltip += '\n' + o_model_base.s_label + ' is not installed. Run in MicroMatic_Server: deno task install';
-            }
-            return s_tooltip;
-        },
         s_tooltip__train: function() {
             let o_model_base = this.o_model_base;
             if(o_model_base && !o_model_base.s_version__library){
                 return 'Train\n' + o_model_base.s_label + ' is not installed. Run in MicroMatic_Server: deno task install';
             }
             return 'Train\nFine-tune ' + (o_model_base ? o_model_base.s_label : 'the chosen model')
-                + ' with the images marked as done. Needs at least 2 of them and 1 box.';
+                + ' with the images of the dataset. Needs at least 2 of them and 1 box; a good model needs at least ' + N_CNT__IMAGE_GOOD + ' images.';
         },
+        // how far the training is, in percent
+        n_percent__job: function() {
+            let o_job = o_ml.o_job;
+            if(!o_job) return 0;
+            let n_nor = Number.isFinite(o_job.n_progress_nor) ? o_job.n_progress_nor : o_job.n_epoch / o_job.n_epoch__total;
+            return Math.min(Math.max(Math.round(n_nor * 100), 0), 100);
+        },
+        // what a running training says about itself: [{ s_label, s_value, s_trend, b_good, s_tooltip }].
+        // a value the data server has not reported yet is a dash.
+        a_o_metric: function() {
+            let o_job = o_ml.o_job;
+            if(!o_job) return [];
+            let f_b_number = function(v){ return typeof v === 'number' && Number.isFinite(v); };
+            let o_loss = { s_label: 'loss', s_value: '—', s_trend: '', b_good: true,
+                s_tooltip: 'Loss\nHow far the model is off on the images it learns from. Lower is better.' };
+            if(f_b_number(o_job.n_loss)) o_loss.s_value = o_job.n_loss.toFixed(3);
+            if(f_b_number(o_job.n_loss__epoch) && f_b_number(o_job.n_loss__before)){
+                o_loss.b_good = o_job.n_loss__epoch < o_job.n_loss__before;
+                o_loss.s_trend = o_loss.b_good ? '↑ improving' : '↓ not improving';
+            }
+            let o_validation = { s_label: 'validation', s_value: '—', s_trend: '', b_good: true,
+                s_tooltip: 'Validation\nHow well the model finds the objects on images it does not learn from (mAP at IoU 0.5). Higher is better. A dash: this kind of model is not validated while it trains.' };
+            if(f_b_number(o_job.n_validation)){
+                o_validation.s_value = (o_job.n_validation * 100).toFixed(1) + '%';
+                if(f_b_number(o_job.n_validation__first)){
+                    let n_percent = (o_job.n_validation - o_job.n_validation__first) * 100;
+                    o_validation.b_good = n_percent >= 0;
+                    o_validation.s_trend = (o_validation.b_good ? '↑ +' : '↓ −') + Math.abs(n_percent).toFixed(1) + '% this run';
+                }
+            }
+            return [
+                { s_label: 'epoch', s_value: Math.min(o_job.n_epoch + (o_job.s_status === 'running' ? 1 : 0), o_job.n_epoch__total) + '/' + o_job.n_epoch__total, s_trend: '', b_good: true,
+                    s_tooltip: 'Epoch\nThe training goes through all images once per epoch: the one it is in, of how many.' },
+                { s_label: 'iterations', s_value: f_b_number(o_job.n_iteration__per_sec) ? o_job.n_iteration__per_sec.toFixed(1) + '/second' : '—', s_trend: '', b_good: true,
+                    s_tooltip: 'Iterations\nBatches of images the training works through per second.' },
+                o_loss,
+                o_validation,
+            ];
+        },
+        // how the last training ended; a running one shows its numbers instead
         s_status__job: function() {
             let o_job = o_ml.o_job;
-            if(!o_job) return '';
-            // the job says itself what it fine-tunes: the choice in the window may have changed since
-            let s_label = this.f_s_label__model_base(o_job.s_name__model_base);
-            if(o_job.s_status === 'preparing') return 'training ' + s_label + ' · preparing';
-            if(o_job.s_status === 'running') return 'training ' + s_label + ' · ' + o_job.n_epoch + '/' + o_job.n_epoch__total;
-            if(o_job.s_status === 'done') return 'trained ' + s_label + ' · ' + o_job.n_epoch__total + '/' + o_job.n_epoch__total;
-            if(o_job.s_status === 'cancelled') return 'training ' + s_label + ' cancelled';
-            return 'training ' + s_label + ' failed';
-        },
-        s_class__job: function() {
-            let o_job = o_ml.o_job;
-            return { running: this.b_job_active, error: !!o_job && o_job.s_status === 'error' };
+            if(!o_job || this.b_job_active) return '';
+            if(o_job.s_status === 'done') return 'trained ' + o_job.s_name;
+            if(o_job.s_status === 'cancelled') return 'training cancelled';
+            return 'training failed';
         },
         // below the name of the chosen model, which the element says itself
         s_tooltip__model: function() {
             let o_model = o_ml.a_o_model.find(function(o){ return o.n_id === o_state.o_ml_config.n_id__model; });
-            if(!o_model) return 'Train a model or upload one.';
+            if(!o_model) return 'A model appears here once it is trained.';
             let o_dataset = o_ml.a_o_dataset.find(function(o){ return o.n_id === o_model.n_o_dataset_n_id; });
             return this.f_s_detail__model(o_model)
                 + '\nDataset: ' + (o_dataset ? o_dataset.s_name : (o_model.n_o_dataset_n_id ? 'another one' : 'deleted or none'));
         },
     },
     methods: {
-        f_save_config,
         f_refresh_dataset_list__quiet,
+        f_preview_focus_layer,
+        f_cancel_focus,
         f_capture,
-        f_cancel_capture,
-        f_close_still,
-        f_save_bbox__now,
         f_export,
-        f_train,
-        f_cancel_train,
         f_detect,
         f_close: function() {
             o_state.o_panel_visibility.ml_training = false;
             f_save_setting__debounced('o_panel_visibility', o_state.o_panel_visibility);
         },
-        f_logout: function() {
-            if(confirm('Log out ' + o_ml.o_person.s_name + '?' + (f_b_view__held() ? ' The boxes on the camera image are lost.' : ''))) f_logout();
+        f_set_tab: function(s_tab) {
+            o_state.o_ml_config.s_tab = s_tab;
+            f_save_config();
         },
-        // boxes name classes of the dataset they were drawn for: they cannot follow to another one
-        f_b_leave_dataset: function() {
-            return !f_b_view__held() || confirm('The boxes on the camera image are not captured yet. Discard them and change the dataset?');
+        f_logout: function() {
+            if(confirm('Log out ' + o_ml.o_person.s_name + '?')) f_logout();
         },
         f_select_dataset: function(o_dataset) {
-            if(o_dataset.n_id === o_state.o_ml_config.n_id__dataset || !this.f_b_leave_dataset()) return;
-            f_select_dataset(o_dataset.n_id);
+            if(o_dataset.n_id !== o_state.o_ml_config.n_id__dataset) f_select_dataset(o_dataset.n_id);
         },
-        f_b_create_dataset: async function(o_value) {
-            if(!this.f_b_leave_dataset()) return false;
-            return await f_create_dataset(o_value.s_name);
+        f_b_create_dataset: function(o_value) {
+            return f_create_dataset(o_value.s_name);
         },
         f_b_update_dataset: function(o_dataset, o_value) {
             return f_rename_dataset(o_dataset, o_value.s_name);
@@ -468,96 +478,14 @@ let o_component__ml_training = {
             }
             f_delete_dataset(o_dataset);
         },
-        // Enter creates the class, and so does leaving the field: a typed name is not lost
-        f_create_class: async function(o_evt) {
-            let s_name = this.s_name__class__new.trim();
-            if(!s_name || this.b_class__creating) return;
-            // a name that was refused stays in the field. leaving the field does not ask for it again.
-            if(o_evt && o_evt.type === 'blur' && s_name === this.s_name__class__refused) return;
-            this.b_class__creating = true;
-            try {
-                if(await f_create_class(s_name)) this.s_name__class__new = '';
-                else this.s_name__class__refused = s_name;
-            } finally {
-                this.b_class__creating = false;
-            }
+        f_open_image__last: function() {
+            if(this.o_image__last) f_open_image(this.o_image__last);
         },
-        f_on_class_name: async function(o_class, o_evt) {
-            let s_name = o_evt.target.value.trim();
-            if(s_name === '' || s_name === o_class.s_name || !await f_update_class(o_class, { s_name })){
-                // an empty or refused name falls back to the stored one
-                o_evt.target.value = o_class.s_name;
-            }
-        },
-        f_on_class_color: function(o_class, o_evt) {
-            f_update_class(o_class, { s_color_hex: o_evt.target.value });
-        },
-        // asked every time: one click on the wrong row must not take a class away
-        f_delete_class: function(o_class) {
-            let f_s_question = function(n_cnt__bbox) {
-                if(n_cnt__bbox === 0) return 'Delete the class "' + o_class.s_name + '"?';
-                return 'The class "' + o_class.s_name + '" is used by ' + n_cnt__bbox + (n_cnt__bbox === 1 ? ' box. Delete the class and this box?' : ' boxes. Delete the class and these boxes?');
-            };
-            let n_cnt__bbox = f_n_cnt__bbox__of_class(o_class);
-            if(!confirm(f_s_question(n_cnt__bbox))) return;
-            // the data server counts the stored boxes itself: it is asked again only when it knows of more
-            f_delete_class(o_class, function(n_cnt__bbox__stored) {
-                return n_cnt__bbox__stored <= n_cnt__bbox || confirm(f_s_question(n_cnt__bbox__stored));
-            });
-        },
-        // the order handle of a class is dragged: the class follows the pointer row by row
-        f_on_order_down: function(o_class, o_evt) {
-            if(o_evt.button !== 0 || o_ml.s_activity !== '') return;
-            let o_self = this;
-            let a_o_class__start = o_ml.a_o_class;
-            o_self.n_id__class__moving = o_class.n_id;
-            let f_on_move = function(o_evt__move) {
-                let a_el = [...o_self.$refs.el_class_list.querySelectorAll('.ml-class:not(.ml-class--new)')];
-                let n_idx__to = a_el.findIndex(function(el){ return o_evt__move.clientY < el.getBoundingClientRect().bottom; });
-                if(n_idx__to === -1) n_idx__to = a_el.length - 1;
-                let n_idx__from = o_ml.a_o_class.findIndex(function(o){ return o.n_id === o_class.n_id; });
-                if(n_idx__from !== -1 && n_idx__to !== n_idx__from) o_ml.a_o_class = f_a_v__moved(o_ml.a_o_class, n_idx__from, n_idx__to);
-            };
-            let f_on_end = function(o_evt__end) {
-                window.removeEventListener('pointermove', f_on_move);
-                window.removeEventListener('pointerup', f_on_end);
-                window.removeEventListener('pointercancel', f_on_end);
-                o_self.n_id__class__moving = 0;
-                let a_o_class = o_ml.a_o_class;
-                // the data server decides: until it has answered the old order is the true one
-                o_ml.a_o_class = a_o_class__start;
-                let b_changed = a_o_class.some(function(o, n_idx){ return o.n_id !== a_o_class__start[n_idx].n_id; });
-                if(b_changed && o_evt__end.type === 'pointerup') f_reorder_class(a_o_class);
-            };
-            window.addEventListener('pointermove', f_on_move);
-            window.addEventListener('pointerup', f_on_end);
-            window.addEventListener('pointercancel', f_on_end);
-        },
-        // arrow keys on the order handle: one place up or down
-        f_move_class: async function(o_class, n_step) {
-            let n_idx = o_ml.a_o_class.findIndex(function(o){ return o.n_id === o_class.n_id; });
-            let n_idx__to = n_idx + n_step;
-            if(n_idx === -1 || n_idx__to < 0 || n_idx__to >= o_ml.a_o_class.length || o_ml.s_activity !== '') return;
-            await f_reorder_class(f_a_v__moved(o_ml.a_o_class, n_idx, n_idx__to));
-            // the row was moved, and with it the handle lost the cursor
-            let el_list = this.$refs.el_class_list;
-            let el_handle = el_list && el_list.querySelector('.ml-class[data-id="' + o_class.n_id + '"] .ml-class-order');
-            if(el_handle) el_handle.focus();
-        },
-        f_toggle_done: function() {
-            f_set_done(!o_ml.o_image.b_done);
-        },
-        f_on_focus_count: function(o_evt) {
-            f_set_cnt__focus(o_evt.target.value);
-            // an entry outside 1 to 9 falls back to what is used
-            o_evt.target.value = o_ml.n_cnt__focus;
-        },
-        f_set_focus,
-        f_stay: function() {
-            o_ml.b_ask__leave = false;
-        },
-        f_leave: function() {
-            f_discard_bbox__camera();
+        // an entry that cannot be used falls back to one that can
+        f_on_focus_change: function() {
+            o_state.o_ml_config.n_cnt__focus_layer = f_n_cnt__focus_layer(o_state.o_ml_config.n_cnt__focus_layer);
+            o_state.o_ml_config.n_step__focus_layer = f_n_step__focus_layer(o_state.o_ml_config.n_step__focus_layer);
+            f_save_config();
         },
         f_on_epoch_change: function() {
             let n_epoch = Math.round(Number(o_state.o_ml_config.n_epoch));
@@ -569,29 +497,44 @@ let o_component__ml_training = {
             let o_model_base = f_o_model_base(s_name);
             return o_model_base ? o_model_base.s_label : s_name;
         },
+        // the name of the model a training makes from a base model: "RF-DETR-Nano-" and the name of the dataset
+        f_s_name__model: function(o_model_base) {
+            let o_dataset = this.o_dataset;
+            return (o_model_base.s_label.replaceAll(' ', '-') + (o_dataset ? '-' + o_dataset.s_name : '')).slice(0, 100);
+        },
+        f_s_detail__model__new: function(o_model__new) {
+            let o_model_base = o_model__new.o_model_base;
+            return [
+                o_model_base.s_publisher,
+                (o_model_base.n_cnt__parameter / 1e6).toFixed(1) + ' M parameters',
+                o_model_base.n_px__image + ' px',
+                o_model_base.s_version__library ? o_model_base.s_library + ' ' + o_model_base.s_version__library : 'not installed',
+            ].join(' · ');
+        },
+        f_select_model__new: function(o_model__new) {
+            o_state.o_ml_config.s_name__model_base = o_model__new.o_model_base.s_name;
+            f_save_config();
+        },
+        f_train: function() {
+            let n_cnt = this.o_dataset.n_cnt__image__done;
+            if(n_cnt < N_CNT__IMAGE_GOOD && !confirm('This dataset has ' + n_cnt + (n_cnt === 1 ? ' image.' : ' images.')
+                + ' A good model needs at least ' + N_CNT__IMAGE_GOOD + '. Train anyway?')) return;
+            f_train(this.f_s_name__model(this.o_model_base));
+        },
+        f_cancel_train: function() {
+            if(confirm('Cancel the training? What it has learned so far is lost.')) f_cancel_train();
+        },
         // the second line of a model in its list: what it was fine-tuned from, when it was made,
         // and with how many images it was trained
         f_s_detail__model: function(o_model) {
             let n_cnt = o_model.n_cnt__image;
-            // a model that was uploaded, or trained before the number was stored
+            // a model that was trained before the number was stored
             let b_known = Number.isInteger(n_cnt);
             return (o_model.s_name__model_base ? this.f_s_label__model_base(o_model.s_name__model_base) + ' · ' : '')
                 + f_s_date_time(o_model.n_ts_ms__created) + ' · ' + (b_known ? n_cnt : '—') + (n_cnt === 1 ? ' image' : ' images');
         },
         f_select_model: function(o_model) {
             f_select_model(o_model.n_id);
-        },
-        f_b_update_model: function(o_model, o_value) {
-            return f_rename_model(o_model, o_value.s_name);
-        },
-        // "+" of the model: a model is not typed in, it is a file
-        f_pick_model_file: function() {
-            this.$refs.el_file__model.click();
-        },
-        f_on_model_file: async function(o_evt) {
-            let o_file = o_evt.target.files[0];
-            o_evt.target.value = '';
-            if(o_file) await f_upload_model(o_file);
         },
         f_delete_model: function(o_model) {
             if(confirm('Delete the model "' + o_model.s_name + '"?')) f_delete_model(o_model);
@@ -608,14 +551,6 @@ let o_component__ml_training = {
     watch: {
         'o_state.o_panel_visibility.ml_training': function(b_open) {
             this.f_apply_open(!!b_open);
-        },
-        s_position__view: function() {
-            f_reset_focus();
-        },
-        // the question opens under the hands of whoever moved X or Y: the safe answer gets the cursor
-        'o_ml.b_ask__leave': function(b_ask) {
-            let o_self = this;
-            if(b_ask) o_self.$nextTick(function(){ if(o_self.$refs.el_stay) o_self.$refs.el_stay.focus(); });
         },
         // the session of the data server needs the stored settings: the dataset chosen last time
         'o_state.b_applied__setting': {

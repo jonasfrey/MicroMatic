@@ -20,11 +20,13 @@ import {
 // overlays that map camera pixels through the #webcamVideo box (size, motion
 // detection) follow by themselves; a computed that caches that box has to read
 // o_state.o_zoom__live.  the stage of the ML Training window places its boxes
-// with f_o_rect__zoomed, and a stored image it shows is zoomed in the same way.
+// with f_o_rect__zoomed, and a stored image it shows is zoomed in the same way:
+// by the stage alone, in its frame. the live image layers behind the frame keep
+// their place meanwhile.
 
 let S_SELECTOR__LAYER = '#webcamVideo, #webcamFrame, .filter-canvas, .auto-move-overlay';
 // the wheel and the middle button belong to these, not to the image
-let S_SELECTOR__UI = '.overlay-panel, .toolbar, .action-backdrop, .zoom-live-minimap, .smart-selector-popup, .ml-ask-backdrop, .ml-progress';
+let S_SELECTOR__UI = '.overlay-panel, .toolbar, .action-backdrop, .zoom-live-minimap, .smart-selector-popup, .ml-ask-backdrop, .ml-progress, .ml-viewer, .ml-viewer-backdrop';
 // how fast one wheel notch zooms
 let N_WHEEL__ZOOM_RATE = 0.002;
 // zoom step of the zoom in / out actions
@@ -73,6 +75,9 @@ let o_component__zoom_live = {
         },
         // what the zoom does to a layer that fills the box
         o_style__layer: function() {
+            // a stored image lies in a frame of its own and is zoomed by the stage of the ML Training
+            // window: the live image shows around the frame and keeps its place
+            if(o_state.o_panel_visibility.ml_training && o_ml.b_still) return { s_transform: '', s_clip: '' };
             let o_box = { n_scl_x: this.n_scl_x__box, n_scl_y: this.n_scl_y__box };
             return {
                 s_transform: f_s_transform__zoom_live(o_state.o_zoom__live, o_box),
