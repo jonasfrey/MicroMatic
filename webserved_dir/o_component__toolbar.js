@@ -5,13 +5,20 @@ import { o_state, f_save_setting__debounced, f_save_library_current, f_refresh_m
 import { f_apply_camera__saved } from './o_camera.module.js';
 import { f_recording_stop } from './o_recording.module.js';
 import { f_a_changed_controls, f_reset_control, f_reset_title, o_control_ui } from './control_catalog.module.js';
+import { f_s_svg__logo } from './logo.module.js';
 
 let o_component__toolbar = {
     name: 'component-toolbar',
     components: { ui_icon: o_component__icon },
+    // drawing 2026-11-29-pda_ui_topbar_jonas_frey (docs/features/hgc_ui/overlay_windows/general/):
+    // the logo and the tools on the left, microscope, objective and slide in the
+    // middle (o_component__hardware.js), stop, all tools and search on the right,
+    // then who is logged in (o_component__ml_training.js). the bar only holds
+    // the place for what other components bring
     template: `
         <div class="toolbar" ref="el_toolbar">
             <div class="toolbar-row toolbar-row--primary" role="toolbar" aria-label="Microscope controls">
+                <span class="toolbar-logo" aria-hidden="true" v-html="s_svg__logo"></span>
                 <div class="toolbar-shortcuts" aria-label="Pinned tools and active settings" @wheel="f_scroll_shortcuts">
                     <button v-for="tool in a_o_quick" :key="tool.s_panel" class="toolbar-toggle toolbar-icon toolbar-shortcut"
                         :class="{ active: f_tool_active(tool.s_panel), running: f_tool_running(tool.s_panel) }"
@@ -42,7 +49,7 @@ let o_component__toolbar = {
                         </select>
                     </label>
                 </div>
-                <div class="toolbar-group toolbar-group--ml" id="toolbar-ml"></div>
+                <div class="toolbar-group toolbar-group--hardware" id="toolbar-hardware"></div>
                 <div class="toolbar-group toolbar-group--utilities">
                     <button class="toolbar-toggle toolbar-icon toolbar-stop" :class="{ active: b_any_motor_running }"
                         @click="f_stop_all" aria-label="Stop all motors" title="Stop all motors · Esc" data-tooltip="Stop all motors · Esc"><ui_icon s_name="stop" /></button>
@@ -52,6 +59,7 @@ let o_component__toolbar = {
                     <button class="toolbar-toggle toolbar-icon" @click="f_action_search" aria-label="Search actions"
                         title="Search settings and actions · Ctrl+Shift+P" data-tooltip="Search settings and actions · Ctrl+Shift+P"><ui_icon s_name="search" /></button>
                 </div>
+                <div class="toolbar-group toolbar-group--ml" id="toolbar-ml"></div>
             </div>
         </div>
         <span class="sr-only" role="status">{{ s_pin_notice }}</span>
@@ -140,6 +148,7 @@ let o_component__toolbar = {
             b_tools: false,
             b_fullscreen: false,
             s_error: '',
+            s_svg__logo: '',
             a_s_pinned: ['capture', 'scan', 'focus', 'mouse', 'setup'],
             s_pin_notice: '',
             a_o_tool_group: [
@@ -457,6 +466,7 @@ let o_component__toolbar = {
         }
         o_self.f_update_topbar_height();
         if (o_state.b_streaming__webcam) f_apply_camera__saved();
+        f_s_svg__logo().then(function(s_svg){ o_self.s_svg__logo = s_svg; });
     },
     beforeUnmount: function() {
         window.removeEventListener('control-show-quick-settings', this.f_show_quick_settings);

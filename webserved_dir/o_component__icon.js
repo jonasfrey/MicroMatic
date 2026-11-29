@@ -69,6 +69,8 @@ const o_path = {
     objective: 'M7 2.5h10v8H7z M9 10.5v6l3 5 3-5v-6 M9 16.5h6',
     dataset: 'M2 2h13v13H2z M15 5h3v13H5v-3 M18 8h3v13H8v-3 M4.75 4.5h3.5v3h-3.5z M8.5 10h2.5v2.5H8.5z',
     logout: 'M10 4H4v16h6 M9 12h12 M17 8l4 4-4 4',
+    // draft: the lock of the login drawing 2026-11-29-pda_ui_login_jonas_frey, a square in its body
+    lock: 'M5 11h14v10H5z M8 11V7.5a4 4 0 0 1 8 0V11 M10.5 14.5h3v3h-3z',
     edit: 'M17 3l4 4L8.5 19.5 3 21l1.5-5.5z M14.5 5.5l4 4 M4.5 15.5l4 4',
     order: 'M12 4v16 M8 8l4-4 4 4 M8 16l4 4 4-4',
     pause: 'M7 4v16 M17 4v16',

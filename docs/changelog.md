@@ -5,6 +5,32 @@ from commit messages; commits titled only "updates" are not listed (see `git log
 
 ## 2026-11-29
 
+**Top bar: microscope, objective and slide** (drawing `docs/features/hgc_ui/overlay_windows/general/2026-11-29-pda_ui_topbar_jonas_frey.jpg`)
+- Microscope, objective and slide are in the middle of the top bar, each a smart select, at all times and also without login: they are the hardware, general settings. The fields for microscope and objective in the window ML Training are gone.
+- An objective belongs to one microscope: the objective shows the objectives of the chosen microscope and cannot be opened before a microscope is chosen. Another microscope comes without an objective; deleting a microscope deletes its objectives.
+- Both lists are settings of the workstation (`o_microscope_config`, `webserved_dir/microscope.module.js`). What the two old fields held becomes the first entry of each list.
+- µm per px and px per step are no longer shown in the top bar. An image is still stored with them as far as they are measured.
+- The logo stands at the left end of the top bar; who is logged in and the logout at the right end, after search.
+
+**Smart select v2** (drawing `docs/features/hgc_ui/input_elements/smart_select/2026-11-29-pda_ui_smart_select_v2_jonas_frey.jpg`)
+- One button with pictogram and value opens a popup. The three buttons edit, list and new beside the value are gone: too many pictograms that confused.
+- The popup does everything: at the top the row for a new object with "+", below it all objects with thumbnail or pictogram, value, edit and delete. A click on a row chooses the object and closes the popup.
+- Edit turns the value into a field in its row and the pencil into a check mark that stores it; Esc keeps the old value. An object of more than one field shows its fields in the popup instead.
+- For microscope, objective, slide, dataset and model. The model says in the row at the top that "+" uploads a .pt file.
+
+**Error messages at the top**
+- Error messages appear at the top of the screen in the middle, above every window and the login screen, on a red background. Before, they appeared at the bottom right, below the login screen. The other messages stay at the bottom right.
+- The error of the action search and of the keymap editor is at the same place.
+- A message that has expired leaves its place to the next one.
+
+**Login screen** (drawing `docs/features/hgc_ui/overlay_windows/login/`; needs MicroMatic Server with `feature/login_password`)
+- At every start without a session a login screen appears, on its own background without the app behind it: logo and name, username, password, the EULA to accept and "Login"; at the bottom the version and "skip". The password is filled in: in the alpha test every account has `test1234`.
+- The data server knows the accounts and their organisation (`a_s_account` in its `config.module.js`): `jonas_frey`, `katja_habegger`, `manuel_franzini` and `petra_zahajska` in `alpha_testers`. Another name or a wrong password is refused with an error message, the login screen stays.
+- "EULA" opens the End User License Agreement in a panel beside the login, × closes it. Its text (`webserved_dir/eula.module.js`) is a draft, not checked by a lawyer.
+- "skip" uses MicroMatic without the ML features until the next start. The window ML Training then shows only a button "Login" that brings the login screen back.
+- The top bar shows who is logged in as a pictogram, organisation and name in its tooltip, and the logout button; logging out brings back the login screen. The fields for organisation and name and the list of accounts in the top bar are gone.
+- New pictogram `lock` (draft, after the lock of the drawing).
+
 **Window icons without colour**
 - The icon in the head of a window, and of the docked ML Training window, has the colour of the title instead of the colour of an axis: a coloured one distracts.
 

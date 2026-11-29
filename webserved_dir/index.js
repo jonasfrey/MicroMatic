@@ -4,6 +4,7 @@ import { o_component__motion_detection } from './o_component__motion_detection.j
 import { f_o_manual_speed } from './manual_speed.module.js';
 import { o_component__manual_speed } from './o_component__manual_speed.js';
 import { o_component__motor_readout } from './o_component__motor_readout.js';
+import { o_component__hardware } from './o_component__hardware.js';
 import { o_component__actions } from './o_component__actions.js';
 import { f_install_control_catalog } from './control_catalog.module.js';
 import { f_a_control_effects } from './control_effects.module.js';
@@ -250,12 +251,19 @@ let o_state = reactive({
     // the data itself lives on the data server (o_ml.module.js)
     o_ml_config: {
         n_id__dataset: 0,
-        s_name__microscope: '',
-        s_name__calibration: '',
         n_id__model: 0,
         n_epoch: 50,
         // the base model "train" fine-tunes; '' until the data server has listed them
         s_name__model_base: '',
+    },
+
+    // microscope and objective in the top bar, the chosen one of each
+    // (microscope.module.js); an objective has n_o_microscope_n_id
+    o_microscope_config: {
+        a_o_microscope: [],
+        a_o_objective: [],
+        n_id__microscope: 0,
+        n_id__objective: 0,
     },
 
     // scan
@@ -501,6 +509,27 @@ let f_apply_setting_from_db = function(){
     o_state.o_panel_visibility.video = o_vis.video || false;
     o_state.o_panel_visibility.ml_training = o_vis.ml_training || false;
     Object.assign(o_state.o_ml_config, f_get_json('o_ml_config', {}));
+    Object.assign(o_state.o_microscope_config, f_get_json('o_microscope_config', {}));
+    // until 2026-11-29 the window ML Training had a field for the microscope and
+    // one for the objective: what they held becomes the first entry of each list
+    let o_ml_config = o_state.o_ml_config;
+    if('s_name__microscope' in o_ml_config || 's_name__calibration' in o_ml_config){
+        let s_name__microscope = String(o_ml_config.s_name__microscope || '').trim();
+        let s_name__objective = String(o_ml_config.s_name__calibration || '').trim();
+        let o_microscope_config = o_state.o_microscope_config;
+        if(s_name__microscope && !o_microscope_config.a_o_microscope.length){
+            o_microscope_config.a_o_microscope.push({ n_id: 1, s_name: s_name__microscope });
+            o_microscope_config.n_id__microscope = 1;
+            if(s_name__objective){
+                o_microscope_config.a_o_objective.push({ n_id: 1, n_o_microscope_n_id: 1, s_name: s_name__objective });
+                o_microscope_config.n_id__objective = 1;
+            }
+            f_save_setting__debounced('o_microscope_config', o_microscope_config);
+        }
+        delete o_ml_config.s_name__microscope;
+        delete o_ml_config.s_name__calibration;
+        f_save_setting__debounced('o_ml_config', o_ml_config);
+    }
 
     // recording setup (interval, positions, autofocus, format …)
     Object.assign(o_state.o_record_config, f_get_json('o_record_config', {}));
@@ -1117,14 +1146,33 @@ let o_app = createApp({
     },
     template: `
         <router-view />
+        <!-- errors at the top in the middle, above everything, also above the login screen; the other messages at the bottom right -->
+        <div class="a_o_toast a_o_toast--error" role="alert">
+            <div
+                v-for="o_toast in f_a_o_toast__shown(true)"
+                class="o_toast"
+                :class="[o_toast.s_type, { expired: n_ts_ms_now > o_toast.n_ts_ms_created + o_toast.n_ttl_ms }]"
+            >{{ o_toast.s_message }}</div>
+        </div>
         <div class="a_o_toast">
             <div
-                v-for="o_toast in a_o_toast"
+                v-for="o_toast in f_a_o_toast__shown(false)"
                 class="o_toast"
                 :class="[o_toast.s_type, { expired: n_ts_ms_now > o_toast.n_ts_ms_created + o_toast.n_ttl_ms }]"
             >{{ o_toast.s_message }}</div>
         </div>
     `,
+    methods: {
+        // the errors or the other messages. An expired one stays a second while
+        // it fades out, then it leaves its place to the next.
+        f_a_o_toast__shown: function(b_error){
+            let o_self = this;
+            return o_self.a_o_toast.filter(function(o_toast){
+                return (o_toast.s_type === 'error') === b_error
+                    && o_self.n_ts_ms_now <= o_toast.n_ts_ms_created + o_toast.n_ttl_ms + 1000;
+            });
+        },
+    },
 });
 
 o_app.component('o_component__setup', o_component__setup);
@@ -1160,6 +1208,7 @@ o_app.component('o_component__ml_training', o_component__ml_training);
 
 o_app.component('o_component__manual_speed', o_component__manual_speed);
 o_app.component('o_component__motor_readout', o_component__motor_readout);
+o_app.component('o_component__hardware', o_component__hardware);
 f_install_control_catalog(o_app, {
     components: o_app._context.components,
     openPanel(panel) {

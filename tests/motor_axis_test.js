@@ -147,6 +147,8 @@ Deno.test('Setup opens and closes as an overlay without routing', async () => {
         o_state: state,
         f_save_setting__debounced() {},
         o_router: { push() { assert.fail('Setup must not navigate'); } },
+        // the logo is a module of its own; a stand-in is enough here
+        f_s_svg__logo: async () => '',
     };
     const toolbar = await component('toolbar', bindings);
     const setup = await component('setup', bindings);

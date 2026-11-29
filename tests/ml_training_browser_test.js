@@ -1,6 +1,6 @@
 // The ML Training window and its part of the top bar in a real browser against
-// a real data server: the smart selector on its own, login and slide in the top
-// bar, dataset, classes and their order, boxes drawn on the live image with the
+// a real data server: the smart selector on its own, login, microscope,
+// objective and slide in the top bar, dataset, classes and their order, boxes drawn on the live image with the
 // mouse, the edit mode of a box, the zoom of the image under the boxes, the held
 // field of view, capture, focus points,
 // image library, training, the model in its smart selector, prediction on the
@@ -25,7 +25,8 @@ let s_index = `
     export const o_state = reactive({
         b_applied__setting: true,
         o_panel_visibility: { ml_training: false, scale: false, setup: false, slide_library: false },
-        o_ml_config: { n_id__dataset: 0, s_name__microscope: '', s_name__calibration: '', n_id__model: 0, n_epoch: 50, s_name__model_base: '' },
+        o_ml_config: { n_id__dataset: 0, n_id__model: 0, n_epoch: 50, s_name__model_base: '' },
+        o_microscope_config: { a_o_microscope: [], a_o_objective: [], n_id__microscope: 0, n_id__objective: 0 },
         o_calibration: { n_um__per_px: 0, o_camera__scale: null },
         a_n_step__per_px: [0, 0, 0],
         o_motor__axis: { x: 0, y: 1, z: 2 },
@@ -119,8 +120,9 @@ let s_capture = `
 
 let s_page = `<!doctype html><meta charset="utf-8"><title>ML Training test</title>
     <link rel="stylesheet" href="/index.css">
+    <script type="importmap">{ "imports": { "vue": "./lib/vue.esm-browser.js" } }</script>
     <video id="webcamVideo"></video>
-    <div class="toolbar"><div class="toolbar-row toolbar-row--primary"><div class="toolbar-group toolbar-group--ml" id="toolbar-ml"></div></div></div>
+    <div class="toolbar"><div class="toolbar-row toolbar-row--primary"><div class="toolbar-group toolbar-group--hardware" id="toolbar-hardware"></div><div class="toolbar-group toolbar-group--ml" id="toolbar-ml"></div></div></div>
     <div id="app"></div>
     <div id="demo" style="position: fixed; left: 300px; top: 200px;"></div>
     <script type="module" src="/test.js"></script>`;
@@ -130,17 +132,19 @@ let s_test = `
     import { o_component__ml_training } from './o_component__ml_training.js';
     import { o_component__zoom_live } from './o_component__zoom_live.js';
     import { o_component__smart_selector } from './o_component__smart_selector.js';
+    import { o_component__hardware } from './o_component__hardware.js';
     import { f_install_control_catalog } from './control_catalog.module.js';
     import { f_install_tooltips } from './tooltips.module.js';
     import { o_state, o_saved, a_o_move, o_esp } from './index.js';
-    import { o_ml } from './o_ml.module.js';
+    import { o_ml, f_o_calibration__local } from './o_ml.module.js';
     import { f_o_identity__fetched, f_o_s_css__from_identity } from './visual_identity/visual_identity.module.js';
     // the colours and corners of the visual identity, as the loading screen sets them in the app (the fonts are left out)
     let o_s_css = f_o_s_css__from_identity(await f_o_identity__fetched());
     for(let s_name in o_s_css) document.documentElement.style.setProperty(s_name, o_s_css[s_name]);
     document.documentElement.style.setProperty('--topbar-h', '54px');
     let a_s_error = [];
-    let o_app = createApp({ components: { ml: o_component__ml_training, zoom_live: o_component__zoom_live }, template: '<ml /><zoom_live />' });
+    let o_app = createApp({ components: { ml: o_component__ml_training, zoom_live: o_component__zoom_live, hardware: o_component__hardware },
+        template: '<ml /><zoom_live /><hardware />' });
     f_install_control_catalog(o_app, { components: { o_component__ml_training }, openPanel() {}, effects: [] });
     o_app.config.warnHandler = s_message => a_s_error.push('warn: ' + s_message);
     o_app.config.errorHandler = o_error => a_s_error.push('error: ' + (o_error.stack || o_error));
@@ -189,9 +193,9 @@ let s_test = `
     let f_b_visible = el => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
     let f_el = s_selector => [...document.querySelectorAll(s_selector)].find(f_b_visible);
     let f_el_button = s_label => [...document.querySelectorAll('button')].find(el => f_b_visible(el) && (el.getAttribute('aria-label') || el.textContent.trim()) === s_label);
-    let s_selector__field = '.smart-selector-form input[type="text"]';
+    let f_s_capital = s_text => s_text.charAt(0).toUpperCase() + s_text.slice(1);
     window.o_test = {
-        o_state, o_ml, o_saved, o_demo, a_o_move, o_esp, a_s_error, a_s_dialog, a_s_download, f_tick, f_el, f_el_button, f_mount_demo,
+        o_state, o_ml, f_o_calibration__local, o_saved, o_demo, a_o_move, o_esp, a_s_error, a_s_dialog, a_s_download, f_tick, f_el, f_el_button, f_mount_demo,
         f_unmount_demo() { o_app__demo.unmount(); },
         f_check() { if(a_s_error.length) throw new Error(a_s_error.join('\\n')); },
         async f_wait(f_b_done, s_what, n_ms = 8000) {
@@ -218,34 +222,46 @@ let s_test = `
             el.blur();
             await f_tick();
         },
-        // smart selector: "+" and a name, "edit" and another name
-        async f_create(s_kind, s_name) {
+        // smart selector: its button opens the popup. a new object is typed into the row at the
+        // top and added with "+"; "edit" in the row of the chosen object, another name, the check mark.
+        // b_open: the popup stays open afterwards
+        async f_create(s_kind, s_name, b_open = false) {
+            await this.f_click(f_s_capital(s_kind));
+            await this.f_type('.smart-selector-new input', s_name);
             await this.f_click('New ' + s_kind);
-            await this.f_type(s_selector__field, s_name);
-            await this.f_click('create');
+            if(!b_open) await this.f_close_popup();
         },
-        async f_update(s_kind, s_name) {
-            await this.f_click('Edit ' + s_kind);
-            await this.f_type(s_selector__field, s_name);
-            await this.f_click('update');
+        async f_update(s_kind, s_name, b_open = false) {
+            await this.f_click(f_s_capital(s_kind));
+            let el = f_el('.smart-selector-option.active button[aria-label^="Edit "]');
+            if(!el) throw new Error('No chosen ' + s_kind + ' to edit');
+            el.click();
+            await f_tick();
+            await this.f_type('.smart-selector-option.editing input', s_name);
+            f_el('.smart-selector-option.editing button[aria-label^="Update "]').click();
+            await f_tick();
+            if(!b_open) await this.f_close_popup();
+        },
+        async f_close_popup() {
+            if(f_el('.smart-selector-popup')) await this.f_click('Close');
         },
         // the open list of a smart selector, row by row: the value, and what stands in front of it
         f_a_o_option() {
-            return [...document.querySelectorAll('.smart-selector-list .smart-selector-option')].map(el => ({
+            return [...document.querySelectorAll('.smart-selector-popup .smart-selector-option')].map(el => ({
                 s_name: el.querySelector('.smart-selector-option-value').textContent.trim(),
                 b_active: el.classList.contains('active'),
                 b_image: !!el.querySelector('img'),
             }));
         },
         async f_choose(s_name) {
-            let el = [...document.querySelectorAll('.smart-selector-list .smart-selector-option')].find(el => el.querySelector('.smart-selector-option-value').textContent.trim() === s_name);
+            let el = [...document.querySelectorAll('.smart-selector-popup .smart-selector-option')].find(el => el.querySelector('.smart-selector-option-value')?.textContent.trim() === s_name);
             if(!el) throw new Error('Not in the list: ' + s_name);
             el.click();
             await f_tick();
         },
         // what the top bar shows, piece by piece: a field as [its text], a smart selector as {its value}
         f_s_bar() {
-            return [...document.querySelectorAll('#toolbar-ml .ml-chip, #toolbar-ml .smart-selector')].filter(f_b_visible).map(el => {
+            return [...document.querySelectorAll('#toolbar-hardware .smart-selector, #toolbar-ml .ml-chip')].filter(f_b_visible).map(el => {
                 if(el.classList.contains('smart-selector')) return '{' + el.querySelector('.smart-selector-value').textContent.trim() + '}';
                 let el_input = el.querySelector('input');
                 return el_input ? '[' + el_input.value + ']' : el.textContent.trim();
@@ -444,33 +460,37 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
         // ── the smart selector on its own: objects with a name and a number ──
         await f_v_page(`o_test.f_mount_demo(); await o_test.f_tick();`);
         let f_s_demo = () => f_v_page(`return o_test.f_el('#demo .smart-selector-value').textContent.trim();`);
-        // a long value shows its beginning and its ending
+        // one button with the pictogram and the value; a long value shows its beginning and its ending
         assert.equal(await f_s_demo(), 'data value…long');
-        // the list shows every value in full, with its pictogram and a delete
-        await f_v_page(`await o_test.f_click('Thing list');`);
+        assert.deepEqual(await f_v_page(`return [document.querySelectorAll('#demo button').length, !!document.querySelector('#demo .smart-selector-open svg')];`), [1, true]);
+        // the popup says in its title line what it is for, and has a button that closes it
+        let f_a_v_title = () => f_v_page(`let el = o_test.f_el('.smart-selector-popup .smart-selector-title');
+            let o_title = el?.getBoundingClientRect(); let o_popup = o_test.f_el('.smart-selector-popup')?.getBoundingClientRect();
+            return el ? [el.querySelector('span').textContent, !!el.querySelector('svg'), [o_title.top - o_popup.top, o_title.left - o_popup.left, o_popup.right - o_title.right]] : null;`);
+        await f_v_page(`await o_test.f_click('Thing');`);
+        assert.deepEqual(await f_a_v_title(), ['Thing list', true, [1, 1, 1]]);
+        // below it the row of a new object. with more than one field "+" opens them, also before a name is typed
+        assert.deepEqual(await f_v_page(`let el = o_test.f_el('.smart-selector-new input'); let o_new = el.closest('.smart-selector-new').getBoundingClientRect();
+            let o_title = o_test.f_el('.smart-selector-title').getBoundingClientRect();
+            return [el.placeholder, o_test.f_el_button('New thing').disabled, o_new.top === o_title.bottom];`), ['new thing', false, true]);
+        // then every value in full, with its pictogram, edit and delete
         assert.deepEqual(await f_v_page(`return o_test.f_a_o_option();`), [
             { s_name: 'data value that is very very long', b_active: true, b_image: false },
             { s_name: 'value 1', b_active: false, b_image: false },
         ]);
-        assert.deepEqual(await f_v_page(`return [document.querySelectorAll('.smart-selector-option-icon svg').length, document.querySelectorAll('.smart-selector-option button').length];`), [2, 2]);
+        assert.deepEqual(await f_v_page(`return [document.querySelectorAll('.smart-selector-option-icon svg').length,
+            [...document.querySelectorAll('.smart-selector-option')].map(el => [...el.querySelectorAll('button')].map(el => el.getAttribute('aria-label').split(' ')[0]).join(' '))];`),
+            [2, ['Edit Delete', 'Edit Delete']]);
         // a row may say more below its value
         assert.deepEqual(await f_v_page(`return [...document.querySelectorAll('.smart-selector-option')].map(el => el.querySelector('.smart-selector-option-detail')?.textContent.trim() ?? null);`), ['number 0.5', null]);
+        // a click on a row chooses the object and closes the popup
         await f_v_page(`await o_test.f_choose('value 1');`);
+        assert.deepEqual(await f_v_page(`return [!!o_test.f_el('.smart-selector-popup'), document.activeElement === o_test.f_el_button('Thing')];`), [false, true]);
         assert.equal(await f_s_demo(), 'value 1');
-        // every popup says in its title line what it is for, and has a button that closes it
-        let f_a_v_title = () => f_v_page(`let el = o_test.f_el('.smart-selector-popup .smart-selector-title');
-            let o_title = el?.getBoundingClientRect(); let o_popup = o_test.f_el('.smart-selector-popup')?.getBoundingClientRect();
-            return el ? [el.querySelector('span').textContent, !!el.querySelector('svg'), [o_title.top - o_popup.top, o_title.left - o_popup.left, o_popup.right - o_title.right]] : null;`);
-        await f_v_page(`await o_test.f_click('Thing list');`);
-        assert.deepEqual(await f_a_v_title(), ['Thing list', true, [1, 1, 1]]);
-        await f_v_page(`await o_test.f_click('Close');`);
-        assert.deepEqual(await f_v_page(`return [!!o_test.f_el('.smart-selector-popup'), document.activeElement === o_test.f_el_button('Thing list')];`), [false, true]);
-        await f_v_page(`await o_test.f_click('New thing');`);
-        assert.deepEqual(await f_a_v_title(), ['New thing', true, [1, 1, 1]]);
-        await f_v_page(`await o_test.f_click('Close');`);
-        assert.deepEqual(await f_v_page(`return [!!o_test.f_el('.smart-selector-popup'), o_test.o_demo.a_o_object.length, document.activeElement === o_test.f_el_button('New thing')];`), [false, 2, true]);
-        // edit: the fields hold what the object holds; "update" changes it
-        await f_v_page(`await o_test.f_click('Edit thing');`);
+        await f_v_page(`await o_test.f_click('Thing'); await o_test.f_click('Close');`);
+        assert.deepEqual(await f_v_page(`return [!!o_test.f_el('.smart-selector-popup'), document.activeElement === o_test.f_el_button('Thing')];`), [false, true]);
+        // edit: an object of more than one field shows its fields in the popup; "update" changes it and goes back to the list
+        await f_v_page(`await o_test.f_click('Thing'); await o_test.f_click('Edit thing value 1');`);
         assert.deepEqual(await f_a_v_title(), ['Edit thing', true, [1, 1, 1]]);
         assert.deepEqual(await f_v_page(`let el = o_test.f_el('.smart-selector-form');
             return [el.querySelector('input[type="text"]').value, el.querySelector('input[type="range"]').value, el.querySelector('.cockpit-readout').textContent, document.activeElement === el.querySelector('input[type="text"]')];`),
@@ -478,37 +498,66 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
         await f_v_page(`let el = o_test.f_el('.smart-selector-form input[type="range"]'); el.value = '0.7'; el.dispatchEvent(new Event('input', { bubbles: true })); await o_test.f_tick();`);
         assert.equal(await f_v_page(`return o_test.f_el('.smart-selector-form .cockpit-readout').textContent;`), '0.7');
         await f_v_page(`await o_test.f_type('.smart-selector-form input[type="text"]', 'value one'); await o_test.f_click('update');`);
-        assert.deepEqual(await f_v_page(`return [o_test.o_demo.a_o_object[0].s_name, o_test.o_demo.a_o_object[0].n_number, !!o_test.f_el('.smart-selector-popup')];`), ['value one', 0.7, false]);
-        // create: empty fields. an empty name cannot be sent, a refused value keeps the popup open
-        await f_v_page(`await o_test.f_click('New thing');`);
+        assert.deepEqual(await f_v_page(`return [o_test.o_demo.a_o_object[0].s_name, o_test.o_demo.a_o_object[0].n_number, !!o_test.f_el('.smart-selector-form'), !!o_test.f_el('.smart-selector-popup')];`),
+            ['value one', 0.7, false, true]);
+        // Escape leaves the fields without a change
+        await f_v_page(`await o_test.f_click('Edit thing value one'); await o_test.f_key('Escape');`);
+        assert.deepEqual(await f_v_page(`return [!!o_test.f_el('.smart-selector-form'), o_test.f_a_o_option().length];`), [false, 2]);
+        // create: the name of the row at the top goes into the fields. a refused value keeps them open
+        await f_v_page(`await o_test.f_type('.smart-selector-new input', 'refused'); await o_test.f_click('New thing');`);
+        assert.deepEqual(await f_a_v_title(), ['New thing', true, [1, 1, 1]]);
         assert.deepEqual(await f_v_page(`let el = o_test.f_el('.smart-selector-form');
-            return [el.querySelector('input[type="text"]').value, el.querySelector('input[type="range"]').value, o_test.f_el_button('create').disabled];`), ['', '0', true]);
-        await f_v_page(`await o_test.f_type('.smart-selector-form input[type="text"]', 'refused'); await o_test.f_click('create');`);
+            return [el.querySelector('input[type="text"]').value, el.querySelector('input[type="range"]').value, o_test.f_el_button('create').disabled];`), ['refused', '0', false]);
+        await f_v_page(`await o_test.f_click('create');`);
         assert.equal(await f_v_page(`return !!o_test.f_el('.smart-selector-form') && o_test.o_demo.a_o_object.length === 2;`), true);
+        await f_v_page(`await o_test.f_type('.smart-selector-form input[type="text"]', '   ');`);
+        assert.equal(await f_v_page(`return o_test.f_el_button('create').disabled;`), true);
         await f_v_page(`await o_test.f_type('.smart-selector-form input[type="text"]', '  third  '); await o_test.f_click('create');`);
-        assert.deepEqual(await f_v_page(`return [o_test.o_demo.a_o_object.length, o_test.o_demo.a_o_object[2].s_name, o_test.o_demo.a_o_object[2].n_number, !!o_test.f_el('.smart-selector-popup')];`), [3, 'third', 0, false]);
+        assert.deepEqual(await f_v_page(`return [o_test.o_demo.a_o_object.length, o_test.o_demo.a_o_object[2].s_name, o_test.o_demo.a_o_object[2].n_number, !!o_test.f_el('.smart-selector-form'), o_test.f_a_o_option().length];`),
+            [3, 'third', 0, false, 3]);
         assert.equal(await f_s_demo(), 'third');
-        // delete in the list: the list stays open; without a chosen object there is nothing to edit
-        await f_v_page(`await o_test.f_click('Thing list'); await o_test.f_click('Delete thing third');`);
+        // delete in the list: the list stays open
+        await f_v_page(`await o_test.f_click('Delete thing third');`);
         assert.deepEqual(await f_v_page(`return o_test.f_a_o_option().map(o => o.s_name);`), ['data value that is very very long', 'value one']);
-        assert.deepEqual(await f_v_page(`return [o_test.f_el('#demo .smart-selector-value').textContent.trim(), o_test.f_el_button('Edit thing').disabled];`), ['no thing', true]);
+        assert.equal(await f_s_demo(), 'no thing');
         await f_screenshot('0-smart-selector');
         await f_v_page(`await o_test.f_key('Escape'); o_test.f_unmount_demo(); await o_test.f_tick(); o_test.f_check();`);
 
-        // ── closed: nothing docked; slide and login are in the top bar all the same ──
-        await f_v_page(`await o_test.f_wait(() => o_test.o_ml.b_probed && o_test.f_el('#ml-login-person'), 'login in the top bar');`);
+        // ── the start without a session: the login screen; nothing docked, microscope, objective and slide in the top bar all the same ──
+        await f_v_page(`await o_test.f_wait(() => o_test.o_ml.b_probed && o_test.f_el('.login'), 'login screen');`);
         assert.equal(await f_v_page(`return !!o_test.f_el('.ml-dock') || document.body.classList.contains('ml-docked');`), false);
-        assert.equal(await f_v_page(`return o_test.f_s_bar();`), '{no slide} | [] | []');
-        assert.equal(await f_v_page(`return o_test.f_el_button('log in').disabled;`), true);
+        assert.equal(await f_v_page(`return o_test.f_s_bar();`), '{no microscope} | {no objective} | {no slide}');
+        // the password is filled in; "Login" waits for the username and the EULA
+        assert.deepEqual(await f_v_page(`return [o_test.f_el('.login input[type="password"]').value, o_test.f_el_button('Login').disabled, o_test.f_el('.login-version').textContent.startsWith('Alpha')];`),
+            ['test1234', true, true]);
+        assert.match(await f_v_page(`return o_test.f_el('.login-submit-wrap').dataset.tooltip;`), /Enter your username\.\nAccept the EULA\./);
+        // "EULA" opens the agreement beside the login, × closes it
+        await f_v_page(`await o_test.f_click('EULA');`);
+        assert.equal(await f_v_page(`return o_test.f_el('.login-eula-panel h2').textContent;`), 'End User License Agreement');
+        await f_screenshot('0-login-eula');
+        await f_v_page(`await o_test.f_click('Close the EULA');`);
+        assert.equal(await f_v_page(`return !!o_test.f_el('.login-eula-panel');`), false);
+        // "skip": the app without the ML features; the window offers the login screen again
+        await f_v_page(`await o_test.f_click('skip'); o_test.o_state.o_panel_visibility.ml_training = true;
+            await o_test.f_wait(() => o_test.f_el_button('Login screen'), 'login button in the window');`);
+        assert.equal(await f_v_page(`return !!o_test.f_el('.login') || !!o_test.f_el('.ml-dock .ml-dataset');`), false);
+        await f_v_page(`await o_test.f_click('Login screen'); await o_test.f_wait(() => o_test.f_el('.login'), 'login screen again');
+            o_test.o_state.o_panel_visibility.ml_training = false; await o_test.f_tick();`);
 
-        // ── login in the top bar, the window still closed ──
-        await f_v_page(`await o_test.f_type('#ml-login-organisation', 'privat1'); await o_test.f_type('#ml-login-person', 'Jonas'); await o_test.f_click('log in');
-            await o_test.f_wait(() => o_test.o_ml.o_person && !o_test.f_el('#ml-login-person'), 'logged in');`);
-        assert.equal(await f_v_page(`return o_test.f_s_bar();`), '{no slide} | privat1 | jonas');
-        assert.equal(await f_v_page(`return !!o_test.f_el('.ml-dock') || !!o_test.f_el_button('Log out') === false;`), false);
+        // ── a wrong password is refused with an error message, the screen stays; the right one logs in, the window still closed ──
+        await f_v_page(`o_test.o_state.a_o_toast.length = 0;
+            await o_test.f_type('.login input[type="text"]', 'Jonas'); await o_test.f_type('.login input[type="password"]', 'wrong');
+            o_test.f_el('#login-eula-accept').click(); await o_test.f_tick(); await o_test.f_click('Login');
+            await o_test.f_wait(() => o_test.o_state.a_o_toast.length && o_test.o_ml.s_activity === '', 'refused');`);
+        assert.deepEqual(await f_v_page(`return [o_test.o_state.a_o_toast.map(o => o.s_type + ': ' + o.s_message), !!o_test.f_el('.login'), !!o_test.f_el('.login-note')];`),
+            [['error: Login failed. Unknown username or wrong password.'], true, false]);
+        await f_v_page(`await o_test.f_type('.login input[type="password"]', 'test1234'); await o_test.f_click('Login');
+            await o_test.f_wait(() => o_test.o_ml.o_person && !o_test.f_el('.login'), 'logged in');`);
+        assert.equal(await f_v_page(`return o_test.f_s_bar();`), '{no microscope} | {no objective} | {no slide}');
+        assert.deepEqual(await f_v_page(`return [o_test.f_el('.ml-account').dataset.tooltip, !!o_test.f_el_button('Log out'), !!o_test.f_el('.ml-dock')];`), ['privat1\njonas', true, false]);
 
         // ── open: docked, the image keeps clear of top bar and dock ──
-        await f_v_page(`o_test.o_state.o_panel_visibility.ml_training = true; await o_test.f_wait(() => o_test.f_el_button('New dataset'), 'dock');`);
+        await f_v_page(`o_test.o_state.o_panel_visibility.ml_training = true; await o_test.f_wait(() => o_test.f_el_button('Dataset'), 'dock');`);
         let o_layout = await f_v_page(`
             let o_dock = o_test.f_el('.ml-dock').getBoundingClientRect();
             let o_video = document.querySelector('#webcamVideo').getBoundingClientRect();
@@ -527,8 +576,8 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
         await f_v_page(`await o_test.f_update('dataset', 'Ceratium Test'); await o_test.f_wait(() => o_test.o_ml.a_o_dataset[0].s_name === 'Ceratium Test' && o_test.o_ml.s_activity === '', 'dataset renamed');`);
         assert.equal(await f_s_dataset(), 'Ceratium Test');
         // the popups of the dock hang below the selector and stay inside the window
-        await f_v_page(`await o_test.f_click('Dataset list');`);
-        assert.deepEqual(await f_v_page(`let o_list = o_test.f_el('.smart-selector-list').getBoundingClientRect(); let o_selector = o_test.f_el('.ml-dataset').getBoundingClientRect();
+        await f_v_page(`await o_test.f_click('Dataset');`);
+        assert.deepEqual(await f_v_page(`let o_list = o_test.f_el('.smart-selector-popup').getBoundingClientRect(); let o_selector = o_test.f_el('.ml-dataset').getBoundingClientRect();
             return [o_list.top === o_selector.bottom + 4, o_list.right <= 1600, o_list.width];`), [true, true, 300]);
         assert.deepEqual(await f_v_page(`return o_test.f_a_o_option();`), [{ s_name: 'Ceratium Test', b_active: true, b_image: false }]);
         await f_v_page(`await o_test.f_key('Escape');`);
@@ -573,7 +622,7 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
         assert.equal(await f_v_page(`return document.querySelector('.ml-class.active .ml-class-name').value;`), 'ceratium');
 
         // ── the order of the classes: arrow keys on the handle, or dragging it. the keys 1-9 follow ──
-        let { s_token } = await f_o_login(o_server, 'jonas', 'privat1');
+        let { s_token } = await f_o_login(o_server, 'jonas');
         let f_a_s_class__server = async () => (await f_o_request(o_server, 'GET', '/api/dataset/1', { s_token })).v_body.a_o_class.map(o => o.s_name);
         await f_v_page(`let el = o_test.f_el_button('Change order of class Luftblase'); el.focus(); await o_test.f_key('ArrowUp', el);
             await o_test.f_wait(() => o_test.o_ml.a_o_class[0].s_name === 'Luftblase' && o_test.o_ml.s_activity === '', 'class moved up');`);
@@ -596,14 +645,13 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
         // ── capture is blocked until slide, microscope and objective are known ──
         assert.equal(await f_v_page(`return o_test.f_el_button('capture').disabled;`), true);
         let s_tooltip = await f_v_page(`return o_test.f_el_button('capture').dataset.tooltip;`);
-        for(let s_reason of ['Select a camera', 'Name the slide', 'Enter the microscope', 'Enter the objective']){
+        for(let s_reason of ['Select a camera', 'Choose the slide in the top bar', 'Choose the microscope in the top bar', 'Choose the objective in the top bar']){
             assert.ok(s_tooltip.includes(s_reason), 'tooltip names: ' + s_reason);
         }
-        // µm per px and px per step are nice to have, not needed: no reason against a capture, and nothing to act on in the top bar
+        // µm per px and px per step are nice to have, not needed: no reason against a capture, and the top bar does not show them
         assert.doesNotMatch(s_tooltip, /calibrat/i);
-        assert.equal(await f_v_page(`return o_test.f_s_bar();`), '— µm/px | — · — px/step | {no slide} | privat1 | jonas');
-        assert.deepEqual(await f_v_page(`return ['µm per px', 'px per step'].map(s => { let el = o_test.f_el_button(s); return [el.classList.contains('empty'), el.classList.contains('warning'), el.dataset.tooltip.includes('Images are stored without it')]; });`),
-            [[true, false, true], [true, false, true]]);
+        assert.equal(await f_v_page(`return o_test.f_s_bar();`), '{no microscope} | {no objective} | {no slide}');
+        assert.equal(await f_v_page(`return [...document.querySelectorAll('.toolbar button')].some(el => /µm|px per step/.test(el.getAttribute('aria-label') || ''));`), false);
         // without a camera there is no image to draw on
         assert.equal(await f_v_page(`return !!o_test.f_el('.ml-stage');`), false);
         await f_screenshot('1-blocked');
@@ -611,7 +659,12 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
         // ── slide in the top bar: the first slide gets a project of the slide library ──
         let f_o_library = () => f_v_page(`return { a_s_project: o_test.o_state.a_o_project.map(o => o.s_name), a_s_slide: o_test.o_state.a_o_slide.map(o => o.s_name),
             s_slide: o_test.o_state.a_o_slide.find(o => o.n_id === o_test.o_state.n_id__slide__current)?.s_name || '', s_value: o_test.f_el('.ml-slide .smart-selector-value').textContent.trim() };`);
-        assert.deepEqual(await f_v_page(`return [o_test.f_el_button('Slide list').disabled, o_test.f_el_button('Edit slide').disabled, o_test.f_el('.ml-slide').classList.contains('warning')];`), [true, true, true]);
+        // without a slide the button warns; the popup opens all the same, with the cursor in the row of a new slide
+        assert.deepEqual(await f_v_page(`return [o_test.f_el_button('Slide').disabled, o_test.f_el('.ml-slide').classList.contains('warning')];`), [false, true]);
+        await f_v_page(`await o_test.f_click('Slide');`);
+        // a slide is only a name: without one "+" cannot add it
+        assert.deepEqual(await f_v_page(`return [o_test.f_a_o_option().length, document.activeElement === o_test.f_el('.smart-selector-new input'), o_test.f_el_button('New slide').disabled];`), [0, true, true]);
+        await f_v_page(`await o_test.f_key('Escape');`);
         await f_v_page(`await o_test.f_create('slide', 'ceratum1'); await o_test.f_wait(() => o_test.o_state.n_id__slide__current > 0 && o_test.o_ml.s_activity === '', 'slide created');`);
         assert.deepEqual(await f_o_library(), { a_s_project: ['default'], a_s_slide: ['ceratum1'], s_slide: 'ceratum1', s_value: 'ceratum1' });
         assert.deepEqual(await f_v_page(`return [o_test.o_saved.o_library__current.n_id__project, o_test.o_saved.o_library__current.n_id__slide];`),
@@ -619,9 +672,15 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
         // edit renames it
         await f_v_page(`await o_test.f_update('slide', 'ceratium1'); await o_test.f_wait(() => o_test.o_state.a_o_slide[0].s_name === 'ceratium1' && o_test.o_ml.s_activity === '', 'slide renamed');`);
         assert.deepEqual(await f_o_library(), { a_s_project: ['default'], a_s_slide: ['ceratium1'], s_slide: 'ceratium1', s_value: 'ceratium1' });
-        // an empty name cannot be sent
-        await f_v_page(`await o_test.f_click('Edit slide'); await o_test.f_type('.smart-selector-form input[type="text"]', '   ');`);
-        assert.equal(await f_v_page(`return o_test.f_el_button('update').disabled;`), true);
+        // edit makes the name a field in its row and the pencil a check mark. an empty name cannot be sent;
+        // Escape keeps the old name, a second Escape closes the popup
+        await f_v_page(`await o_test.f_click('Slide'); await o_test.f_click('Edit slide ceratium1');`);
+        assert.deepEqual(await f_v_page(`let el = o_test.f_el('.smart-selector-option.editing input'); return [el.value, document.activeElement === el, !!o_test.f_el_button('Update slide ceratium1'), !!o_test.f_el_button('Edit slide ceratium1')];`),
+            ['ceratium1', true, true, false]);
+        await f_v_page(`await o_test.f_type('.smart-selector-option.editing input', '   ');`);
+        assert.equal(await f_v_page(`return o_test.f_el_button('Update slide ceratium1').disabled;`), true);
+        await f_v_page(`await o_test.f_key('Escape');`);
+        assert.deepEqual(await f_v_page(`return [!!o_test.f_el('.smart-selector-option.editing'), !!o_test.f_el('.smart-selector-popup'), o_test.o_state.a_o_slide[0].s_name];`), [false, true, 'ceratium1']);
         await f_v_page(`await o_test.f_key('Escape');`);
         assert.equal(await f_v_page(`return !!o_test.f_el('.smart-selector-popup');`), false);
         // "+" creates a second slide and puts it on the stage
@@ -631,35 +690,35 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
         await f_v_page(`await o_test.f_create('slide', 'CERATIUM1');
             await o_test.f_wait(() => o_test.o_state.n_id__slide__current === o_test.o_state.a_o_slide[0].n_id && o_test.o_ml.s_activity === '', 'existing slide chosen');`);
         assert.deepEqual(await f_o_library(), { a_s_project: ['default'], a_s_slide: ['ceratium1', 'ceratium2'], s_slide: 'ceratium1', s_value: 'ceratium1' });
-        // renaming to the name of another slide is refused: the popup stays open for another name
-        await f_v_page(`await o_test.f_update('slide', 'ceratium2'); await o_test.f_wait(() => o_test.o_ml.s_error.includes('exists already') && o_test.o_ml.s_activity === '', 'rename refused');
+        // renaming to the name of another slide is refused: the field stays open for another name
+        await f_v_page(`await o_test.f_update('slide', 'ceratium2', true); await o_test.f_wait(() => o_test.o_ml.s_error.includes('exists already') && o_test.o_ml.s_activity === '', 'rename refused');
             o_test.o_state.a_o_toast.length = 0;`);
-        assert.equal(await f_v_page(`return !!o_test.f_el('.smart-selector-form');`), true);
-        await f_v_page(`await o_test.f_key('Escape');`);
+        assert.equal(await f_v_page(`return o_test.f_el('.smart-selector-option.editing input')?.value;`), 'ceratium2');
+        await f_v_page(`await o_test.f_key('Escape'); await o_test.f_key('Escape');`);
         assert.deepEqual(await f_o_library(), { a_s_project: ['default'], a_s_slide: ['ceratium1', 'ceratium2'], s_slide: 'ceratium1', s_value: 'ceratium1' });
         // the list switches between the slides
-        await f_v_page(`await o_test.f_click('Slide list');`);
+        await f_v_page(`await o_test.f_click('Slide');`);
         assert.deepEqual(await f_v_page(`return o_test.f_a_o_option();`), [
             { s_name: 'ceratium1', b_active: true, b_image: false },
             { s_name: 'ceratium2', b_active: false, b_image: false },
         ]);
         // it hangs below the selector and is at most 700 px high
-        assert.deepEqual(await f_v_page(`let el = o_test.f_el('.smart-selector-list'); let o_list = el.getBoundingClientRect(); let o_selector = o_test.f_el('.ml-slide').getBoundingClientRect(); let o_button = o_test.f_el_button('Slide list').getBoundingClientRect();
-            return [o_list.top === o_selector.bottom + 4, o_list.left === o_button.left, el.style.maxHeight];`), [true, true, '700px']);
+        assert.deepEqual(await f_v_page(`let el = o_test.f_el('.smart-selector-popup'); let o_list = el.getBoundingClientRect(); let o_selector = o_test.f_el('.ml-slide').getBoundingClientRect();
+            return [o_list.top === o_selector.bottom + 4, o_list.left === o_selector.left, el.style.maxHeight];`), [true, true, '700px']);
         await f_v_page(`await o_test.f_choose('ceratium2');`);
         assert.equal((await f_o_library()).s_value, 'ceratium2');
         assert.equal(await f_v_page(`return !!o_test.f_el('.smart-selector-popup');`), false);
         // a press anywhere else closes the list, and so does Escape
-        await f_v_page(`await o_test.f_click('Slide list'); document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); await o_test.f_tick();`);
+        await f_v_page(`await o_test.f_click('Slide'); document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); await o_test.f_tick();`);
         assert.equal(await f_v_page(`return !!o_test.f_el('.smart-selector-popup');`), false);
-        await f_v_page(`await o_test.f_click('Slide list'); await o_test.f_key('Escape');`);
+        await f_v_page(`await o_test.f_click('Slide'); await o_test.f_key('Escape');`);
         assert.equal(await f_v_page(`return !!o_test.f_el('.smart-selector-popup');`), false);
         // a long name shows its beginning and its ending in the bar, and all of it in the list
         await f_v_page(`await o_test.f_create('slide', 'A very very very long name, why');
             await o_test.f_wait(() => o_test.o_state.a_o_slide.length === 3 && o_test.o_ml.s_activity === '', 'third slide');`);
         assert.equal((await f_o_library()).s_value, 'A very ver…, why');
         assert.match(await f_v_page(`return o_test.f_el('.ml-slide').dataset.tooltip;`), /^Slide · A very very very long name, why\n/);
-        await f_v_page(`await o_test.f_click('Slide list');`);
+        await f_v_page(`await o_test.f_click('Slide');`);
         assert.deepEqual(await f_v_page(`return o_test.f_a_o_option().map(o => o.s_name);`), ['A very very very long name, why', 'ceratium1', 'ceratium2']);
         // delete in the list, after the question
         await f_v_page(`o_test.a_s_dialog.length = 0; await o_test.f_click('Delete slide ceratium2'); await o_test.f_wait(() => o_test.o_state.a_o_slide.length === 2 && o_test.o_ml.s_activity === '', 'slide deleted');`);
@@ -668,33 +727,69 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
         await f_v_page(`await o_test.f_choose('ceratium1');`);
         assert.equal((await f_o_library()).s_value, 'ceratium1');
 
+        // ── microscope and objective in the top bar: an objective belongs to one microscope ──
+        // without a microscope there is no objective to choose
+        assert.deepEqual(await f_v_page(`return [o_test.f_el_button('Objective').disabled, o_test.f_el('.hardware-objective').dataset.tooltip.includes('Choose the microscope first')];`), [true, true]);
+        await f_v_page(`await o_test.f_create('microscope', 'Bresser Erudit'); await o_test.f_create('objective', '10x'); await o_test.f_create('objective', '40x');`);
+        assert.equal(await f_v_page(`return o_test.f_s_bar();`), '{Bresser Erudit} | {40x} | {ceratium1}');
+        // another microscope has objectives of its own: none is chosen with it
+        await f_v_page(`await o_test.f_create('microscope', 'Olympus CX23');`);
+        assert.equal(await f_v_page(`return o_test.f_s_bar();`), '{Olympus CX23} | {no objective} | {ceratium1}');
+        await f_v_page(`await o_test.f_click('Objective');`);
+        assert.deepEqual(await f_v_page(`return o_test.f_a_o_option();`), []);
+        await f_v_page(`await o_test.f_close_popup(); await o_test.f_create('objective', '4x');`);
+        // a name that exists is not created twice, also in other letters: that microscope is chosen
+        await f_v_page(`await o_test.f_create('microscope', 'bresser erudit');`);
+        assert.deepEqual(await f_v_page(`return [o_test.f_s_bar(), o_test.o_state.o_microscope_config.a_o_microscope.length];`), ['{Bresser Erudit} | {no objective} | {ceratium1}', 2]);
+        await f_v_page(`await o_test.f_click('Objective');`);
+        assert.deepEqual(await f_v_page(`return o_test.f_a_o_option().map(o => o.s_name);`), ['10x', '40x']);
+        await f_v_page(`await o_test.f_choose('10x');`);
+        // renaming to a name the list has already is refused with an error message, the field stays open
+        await f_v_page(`o_test.o_state.a_o_toast.length = 0; await o_test.f_update('microscope', 'olympus cx23', true);`);
+        assert.deepEqual(await f_v_page(`return [o_test.o_state.a_o_toast.map(o => o.s_type + ': ' + o.s_message), o_test.f_el('.smart-selector-option.editing input')?.value];`),
+            [['error: Renaming the microscope failed. A microscope with this name exists already. Choose it from the list.'], 'olympus cx23']);
+        await f_v_page(`o_test.o_state.a_o_toast.length = 0; await o_test.f_key('Escape'); await o_test.f_key('Escape');`);
+        // a microscope goes with its objectives, after the question
+        await f_v_page(`o_test.a_s_dialog.length = 0; await o_test.f_click('Microscope'); await o_test.f_click('Delete microscope Olympus CX23'); await o_test.f_key('Escape');`);
+        assert.deepEqual(await f_v_page(`let o_config = o_test.o_state.o_microscope_config;
+            return [o_test.a_s_dialog, o_config.a_o_microscope.map(o => o.s_name), o_config.a_o_objective.map(o => o.s_name), o_test.f_s_bar()];`),
+            [['Delete the microscope "Olympus CX23" and its objective? Images taken with it stay in their datasets.'], ['Bresser Erudit'], ['10x', '40x'], '{Bresser Erudit} | {10x} | {ceratium1}']);
+        // the settings of the workstation keep both lists and what is chosen
+        assert.deepEqual(await f_v_page(`return o_test.o_saved.o_microscope_config;`), {
+            a_o_microscope: [{ n_id: 1, s_name: 'Bresser Erudit' }],
+            a_o_objective: [{ n_id: 1, n_o_microscope_n_id: 1, s_name: '10x' }, { n_id: 2, n_o_microscope_n_id: 1, s_name: '40x' }],
+            n_id__microscope: 1,
+            n_id__objective: 1,
+        });
+        await f_screenshot('1-microscope');
+
+        // ── µm per px and px per step: stored with an image as far as they are measured, not shown in the top bar ──
         await f_v_page(`
             o_test.o_state.b_streaming__webcam = true;
             o_test.o_state.o_calibration.n_um__per_px = 0.52;
-            o_test.o_state.a_n_step__per_px = [0.4, 0.5, 0];
-            await o_test.f_type('#ml-microscope', 'Bresser Erudit'); await o_test.f_type('#ml-calibration', '10x');`);
-        assert.equal(await f_v_page(`return o_test.f_s_bar();`), '0.52 µm/px | 2.5 · 2 px/step | {ceratium1} | privat1 | jonas');
-        assert.deepEqual(await f_v_page(`return ['µm per px', 'px per step'].map(s => o_test.f_el_button(s).classList.contains('empty'));`), [false, false]);
+            o_test.o_state.a_n_step__per_px = [0.4, 0.5, 0];`);
+        let f_a_n_calibration = () => f_v_page(`let o = o_test.f_o_calibration__local(); return [o.n_um_per_px, o.n_px_per_step_x, o.n_px_per_step_y];`);
+        assert.deepEqual(await f_a_n_calibration(), [0.52, 2.5, 2]);
 
         // ── µm per px belongs to the camera image it was measured on ──
         // after a reload the camera has started but its image has no size yet: the stored scale is used all the same
         await f_v_page(`o_test.o_state.o_calibration.o_camera__scale = { n_width: 640, n_height: 480, n_width__sensor: 640, n_height__sensor: 480, o_hardware_crop: null }; await o_test.f_tick();`);
-        assert.equal(await f_v_page(`return o_test.f_s_bar();`), '0.52 µm/px | 2.5 · 2 px/step | {ceratium1} | privat1 | jonas');
+        assert.deepEqual(await f_a_n_calibration(), [0.52, 2.5, 2]);
         // the image arrives in the calibrated size
         await f_v_page(`await o_test.f_show_camera(640, 480);`);
-        assert.equal(await f_v_page(`return o_test.f_s_bar();`), '0.52 µm/px | 2.5 · 2 px/step | {ceratium1} | privat1 | jonas');
+        assert.deepEqual(await f_a_n_calibration(), [0.52, 2.5, 2]);
         assert.equal(await f_v_page(`return o_test.f_el_button('capture').disabled;`), false);
         // an image of another size: the scale is not used. an image can be taken all the same, it is stored without the scale.
         await f_v_page(`await o_test.f_show_camera(320, 240);`);
-        assert.equal(await f_v_page(`return o_test.f_s_bar();`), '— µm/px | 2.5 · 2 px/step | {ceratium1} | privat1 | jonas');
+        assert.deepEqual(await f_a_n_calibration(), [0, 2.5, 2]);
         assert.equal(await f_v_page(`return o_test.f_el_button('capture').disabled;`), false);
         assert.doesNotMatch(await f_v_page(`return o_test.f_el_button('capture').dataset.tooltip;`), /calibrat/i);
         // the calibrated size again
         await f_v_page(`await o_test.f_show_camera(640, 480);`);
-        assert.equal(await f_v_page(`return o_test.f_s_bar();`), '0.52 µm/px | 2.5 · 2 px/step | {ceratium1} | privat1 | jonas');
+        assert.deepEqual(await f_a_n_calibration(), [0.52, 2.5, 2]);
         assert.equal(await f_v_page(`return o_test.f_el_button('capture').disabled;`), false);
         assert.deepEqual(await f_v_page(`return o_test.o_saved.o_ml_config;`),
-            { n_id__dataset: 1, s_name__microscope: 'Bresser Erudit', s_name__calibration: '10x', n_id__model: 0, n_epoch: 50, s_name__model_base: 'rfdetr_nano' });
+            { n_id__dataset: 1, n_id__model: 0, n_epoch: 50, s_name__model_base: 'rfdetr_nano' });
 
         // ── the stage lies exactly on the live image and lets it through ──
         await f_v_page(`await o_test.f_wait(() => o_test.f_el('.ml-stage.ml-stage--live') && o_test.f_el('.ml-view'), 'stage on the live image');`);
@@ -867,10 +962,10 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
         await f_v_page(`await o_test.f_wait(() => o_test.f_el('.ml-thumbnail img'), 'thumbnail of the image captured last');`);
 
         // ── the list shows the image taken last from a slide; a slide without an image stays empty ──
-        await f_v_page(`await o_test.f_click('Slide list'); await o_test.f_wait(() => o_test.f_a_o_option().some(o => o.b_image), 'image in the list');`);
+        await f_v_page(`await o_test.f_click('Slide'); await o_test.f_wait(() => o_test.f_a_o_option().some(o => o.b_image), 'image in the list');`);
         assert.deepEqual(await f_v_page(`return o_test.f_a_o_option().map(o => [o.s_name, o.b_image]);`),
             [['A very very very long name, why', false], ['ceratium1', true]]);
-        assert.deepEqual(await f_v_page(`let el = o_test.f_el('.smart-selector-list img'); await el.decode(); let o = el.getBoundingClientRect(); return [o.width, o.height, el.naturalWidth > 0];`), [50, 50, true]);
+        assert.deepEqual(await f_v_page(`let el = o_test.f_el('.smart-selector-popup img'); await el.decode(); let o = el.getBoundingClientRect(); return [o.width, o.height, el.naturalWidth > 0];`), [50, 50, true]);
         await f_screenshot('4-slide-list');
         await f_v_page(`await o_test.f_key('Escape');`);
 
@@ -1073,9 +1168,9 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
         let n_cnt__done = (await f_a_o_image()).filter(o => o.b_done).length;
         assert.deepEqual([n_cnt__done, a_o_model[0].n_cnt__image], [4, 4]);
         assert.equal(await f_v_page(`return o_test.f_el('.ml-model .smart-selector-value').textContent.trim();`), f_s_text__short(a_o_model[0].s_name, 24));
-        let f_a_a_s_model = () => f_v_page(`return [...document.querySelectorAll('.smart-selector-list .smart-selector-option')].map(el =>
+        let f_a_a_s_model = () => f_v_page(`return [...document.querySelectorAll('.smart-selector-popup .smart-selector-option')].map(el =>
             [el.querySelector('.smart-selector-option-value').textContent.trim(), el.querySelector('.smart-selector-option-detail')?.textContent.trim() ?? '', el.classList.contains('active')]);`);
-        await f_v_page(`await o_test.f_click('Model list');`);
+        await f_v_page(`await o_test.f_click('Model');`);
         let a_a_s_model = await f_a_a_s_model();
         assert.deepEqual([a_a_s_model.length, a_a_s_model[0][0], a_a_s_model[0][2]], [1, a_o_model[0].s_name, true]);
         assert.match(a_a_s_model[0][1], /^YOLOX-S · \d{4}-\d{2}-\d{2} \d{2}:\d{2} · 4 images$/);
@@ -1084,7 +1179,10 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
         await f_v_page(`await o_test.f_update('model', 'ceratium v1'); await o_test.f_wait(() => o_test.o_ml.a_o_model[0].s_name === 'ceratium v1' && o_test.o_ml.s_activity === '', 'model renamed');`);
         assert.equal((await f_o_request(o_server, 'GET', '/api/model', { s_token })).v_body.a_o_model[0].s_name, 'ceratium v1');
         assert.equal(await f_v_page(`return o_test.f_el('.ml-model .smart-selector-value').textContent.trim();`), 'ceratium v1');
-        // "+": a model is not typed in, it is a file. no popup with fields opens, the file dialog does.
+        // "+": a model is not typed in, it is a file. the row at the top says so; "+" closes the popup and opens the file dialog
+        await f_v_page(`await o_test.f_click('Model');`);
+        assert.deepEqual(await f_v_page(`return [o_test.f_el('.smart-selector-new-text').textContent, !!o_test.f_el('.smart-selector-new input'), o_test.f_el_button('New model').disabled];`),
+            ['upload .pt file', false, false]);
         assert.deepEqual(await f_v_page(`let el = document.querySelector('[aria-label="Upload model"]'); let n_cnt__click = 0; el.click = () => { n_cnt__click++; };
             await o_test.f_click('New model'); delete el.click;
             return [n_cnt__click, !!o_test.f_el('.smart-selector-popup')];`), [1, false]);
@@ -1093,15 +1191,15 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
             await o_test.f_wait(() => o_test.o_ml.a_o_model.length === 2 && o_test.o_ml.s_activity === '', 'model uploaded');`);
         assert.equal(await f_v_page(`return o_test.f_el('.ml-model .smart-selector-value').textContent.trim();`), 'from elsewhere');
         // with how many images an uploaded model was trained is not known; its base model is the default of the data server
-        await f_v_page(`await o_test.f_click('Model list');`);
+        await f_v_page(`await o_test.f_click('Model');`);
         a_a_s_model = await f_a_a_s_model();
         assert.deepEqual(a_a_s_model.map(a => [a[0], a[2]]), [['ceratium v1', false], ['from elsewhere', true]]);
         assert.match(a_a_s_model[0][1], /^YOLOX-S · \d{4}-\d{2}-\d{2} \d{2}:\d{2} · 4 images$/);
         assert.match(a_a_s_model[1][1], /^RF-DETR Nano · \d{4}-\d{2}-\d{2} \d{2}:\d{2} · — images$/);
         await f_screenshot('7-model-list');
         // the model is at the lower edge of the window: its list opens upwards and stays inside the window
-        assert.deepEqual(await f_v_page(`let o_list = o_test.f_el('.smart-selector-list').getBoundingClientRect(); let o_root = o_test.f_el('.ml-model').getBoundingClientRect();
-            let a_o_option = [...document.querySelectorAll('.smart-selector-list .smart-selector-option')].map(el => el.getBoundingClientRect());
+        assert.deepEqual(await f_v_page(`let o_list = o_test.f_el('.smart-selector-popup').getBoundingClientRect(); let o_root = o_test.f_el('.ml-model').getBoundingClientRect();
+            let a_o_option = [...document.querySelectorAll('.smart-selector-popup .smart-selector-option')].map(el => el.getBoundingClientRect());
             return [Math.round(o_root.top - o_list.bottom), o_list.top >= 0, a_o_option.every(o => o.top >= o_list.top - 1 && o.bottom <= o_list.bottom + 1)];`), [4, true, true]);
         // delete in the list, after the question; the model that is left is chosen
         await f_v_page(`o_test.a_s_dialog.length = 0; await o_test.f_click('Delete model from elsewhere'); await o_test.f_wait(() => o_test.o_ml.a_o_model.length === 1 && o_test.o_ml.s_activity === '', 'model deleted');`);
@@ -1189,7 +1287,7 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
         // ── µm per px and px per step are not measured: the image is stored all the same, without them ──
         await f_v_page(`o_test.o_state.o_calibration.n_um__per_px = 0; o_test.o_state.a_n_step__per_px = [0, 0, 0]; await o_test.f_tick();`);
         assert.deepEqual(await f_v_page(`return [o_test.f_s_bar(), o_test.f_el_button('capture').disabled, !!o_test.o_ml.o_image];`),
-            ['— µm/px | — · — px/step | {ceratium1b} | privat1 | jonas', false, false]);
+            ['{Bresser Erudit} | {10x} | {ceratium1b}', false, false]);
         await f_v_page(`await o_test.f_click('capture'); await o_test.f_wait(() => o_test.o_ml.a_o_image.length === 6 && o_test.o_ml.s_activity === '', 'image stored without calibration');`);
         assert.equal(await f_v_page(`return o_test.o_ml.s_error;`), '');
         let o_image__unmeasured = (await f_a_o_image()).at(-1);
@@ -1214,7 +1312,7 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
         // ── a second dataset: the list shows the image captured last, chooses, and deletes after the name is typed ──
         await f_v_page(`await o_test.f_create('dataset', 'Diatomeen'); await o_test.f_wait(() => o_test.o_ml.a_o_dataset.length === 2 && o_test.o_state.o_ml_config.n_id__dataset === 2 && o_test.o_ml.s_activity === '', 'second dataset');`);
         assert.deepEqual([await f_s_dataset(), await f_v_page(`return o_test.o_ml.a_o_class.length;`)], ['Diatomeen', 0]);
-        await f_v_page(`await o_test.f_click('Dataset list'); await o_test.f_wait(() => o_test.f_a_o_option().some(o => o.b_image), 'image in the list of datasets');`);
+        await f_v_page(`await o_test.f_click('Dataset'); await o_test.f_wait(() => o_test.f_a_o_option().some(o => o.b_image), 'image in the list of datasets');`);
         assert.deepEqual(await f_v_page(`return o_test.f_a_o_option();`), [
             { s_name: 'Ceratium Test', b_active: false, b_image: true },
             { s_name: 'Diatomeen', b_active: true, b_image: false },
@@ -1222,51 +1320,53 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
         await f_v_page(`await o_test.f_choose('Ceratium Test'); await o_test.f_wait(() => o_test.o_ml.a_o_image.length === 5 && o_test.o_ml.s_activity === '', 'first dataset again');`);
         assert.equal(await f_s_dataset(), 'Ceratium Test');
         // a wrong name deletes nothing
-        await f_v_page(`o_test.a_s_dialog.length = 0; window.s_answer__prompt = 'diatomeen'; await o_test.f_click('Dataset list'); await o_test.f_click('Delete dataset Diatomeen'); await o_test.f_tick();`);
+        await f_v_page(`o_test.a_s_dialog.length = 0; window.s_answer__prompt = 'diatomeen'; await o_test.f_click('Dataset'); await o_test.f_click('Delete dataset Diatomeen'); await o_test.f_tick();`);
         assert.match(await f_v_page(`return o_test.a_s_dialog.join(' | ');`), /Type the name of the dataset.*\| The name does not match/s);
         assert.equal(await f_v_page(`return o_test.o_ml.a_o_dataset.length;`), 2);
         await f_v_page(`window.s_answer__prompt = 'Diatomeen'; await o_test.f_click('Delete dataset Diatomeen'); await o_test.f_wait(() => o_test.o_ml.a_o_dataset.length === 1 && o_test.o_ml.s_activity === '', 'dataset deleted');
             window.s_answer__prompt = undefined; await o_test.f_key('Escape');`);
         assert.deepEqual([await f_s_dataset(), await f_v_page(`return o_test.o_ml.a_o_image.length;`)], ['Ceratium Test', 5]);
 
-        // ── reload: the session is restored and shown in the top bar, the window closed ──
+        // ── reload: the session is restored and shown in the top bar, no login screen, the window closed ──
         await f_open_page();
         await f_v_page(`await o_test.f_wait(() => o_test.o_ml.o_person && o_test.o_ml.a_o_image.length === 5, 'session restored');`);
-        assert.equal(await f_v_page(`return o_test.f_s_bar();`), '{no slide} | privat1 | jonas');
-        assert.equal(await f_v_page(`return !!o_test.f_el('#ml-login-person') || !!o_test.f_el('.ml-dock') || !!o_test.f_el('.ml-stage');`), false);
+        assert.equal(await f_v_page(`return o_test.f_el('.ml-account').dataset.tooltip;`), 'privat1\njonas');
+        assert.equal(await f_v_page(`return !!o_test.f_el('.login') || !!o_test.f_el('.ml-dock') || !!o_test.f_el('.ml-stage');`), false);
 
-        // ── the session ends on the server (restart, idle time): the top bar shows the login again ──
+        // ── the session ends on the server (restart, idle time): the login screen is back ──
         let s_token__page = await f_v_page(`return localStorage.getItem('omm.dataserver.s_token');`);
         assert.equal((await f_o_request(o_server, 'POST', '/api/logout', { s_token: s_token__page })).n_status, 204);
         await f_v_page(`await (await import('./o_ml.module.js')).f_refresh_status();
-            await o_test.f_wait(() => !o_test.o_ml.o_person && o_test.f_el('#ml-login-person'), 'login is back');`);
+            await o_test.f_wait(() => !o_test.o_ml.o_person && o_test.f_el('.login'), 'login is back');`);
         assert.equal(await f_v_page(`return localStorage.getItem('omm.dataserver.s_token');`), null);
         assert.match(await f_v_page(`return o_test.o_state.a_o_toast.map(o => o.s_message).join();`), /session of the data server has ended/);
 
-        // ── login again, open the window, logout with its own button ──
+        // ── login again, open the window, logout with its own button: back to the login screen ──
         await f_v_page(`o_test.o_state.a_o_toast.length = 0;
-            await o_test.f_type('#ml-login-organisation', 'privat1'); await o_test.f_type('#ml-login-person', 'jonas'); await o_test.f_click('log in');
+            await o_test.f_type('.login input[type="text"]', 'jonas'); o_test.f_el('#login-eula-accept').click(); await o_test.f_tick(); await o_test.f_click('Login');
             await o_test.f_wait(() => o_test.o_ml.o_person && o_test.o_ml.a_o_image.length === 5, 'logged in again');
             o_test.o_state.o_panel_visibility.ml_training = true; await o_test.f_wait(() => o_test.f_el('.ml-dock .ml-dataset'), 'dock');`);
-        await f_v_page(`await o_test.f_click('Log out'); await o_test.f_wait(() => !o_test.o_ml.o_person && o_test.f_el('#ml-login-person'), 'logged out');`);
+        await f_v_page(`await o_test.f_click('Log out'); await o_test.f_wait(() => !o_test.o_ml.o_person && o_test.f_el('.login'), 'logged out');`);
         assert.equal(await f_v_page(`return localStorage.getItem('omm.dataserver.s_token');`), null);
-        // the window has nothing to show without a login and says so
-        assert.equal(await f_v_page(`return o_test.f_el('.ml-dock .cockpit-status').textContent;`), 'not logged in');
-        assert.equal(await f_v_page(`return !!o_test.f_el('.ml-dock .ml-dataset') || !!o_test.f_el('.ml-stage');`), false);
+        // the next login starts empty and asks for the EULA again
+        assert.deepEqual(await f_v_page(`return [o_test.f_el('.login input[type="text"]').value, o_test.f_el('#login-eula-accept').checked];`), ['', false]);
+        // skipped, the window has nothing to show but the way to the login screen
+        await f_v_page(`await o_test.f_click('skip');`);
+        assert.equal(await f_v_page(`return !!o_test.f_el_button('Login screen') && !o_test.f_el('.ml-dock .ml-dataset') && !o_test.f_el('.ml-stage');`), true);
 
         // ── closing the window gives the whole screen back to the image ──
         await f_v_page(`await o_test.f_click('Close ML Training');`);
         assert.equal(await f_v_page(`return document.body.classList.contains('ml-docked') || !!o_test.f_el('.ml-dock');`), false);
         assert.equal(await f_v_page(`return document.querySelector('#webcamVideo').getBoundingClientRect().width;`), 1600);
 
-        // ── the login offers the accounts of the people who test the application: choosing one logs it in ──
-        assert.deepEqual(await f_v_page(`return [...o_test.f_el('#ml-login-account').querySelectorAll('optgroup')].map(el => [el.label, [...el.querySelectorAll('option')].map(el => el.textContent)]);`),
-            [['alpha_testers', ['jonas_frey', 'katja_habegger', 'manuel_franzini', 'petra_zahajska']]]);
-        await f_screenshot('8-login-account');
-        await f_v_page(`let el = o_test.f_el('#ml-login-account'); el.value = 'alpha_testers/manuel_franzini'; el.dispatchEvent(new Event('change', { bubbles: true }));
-            await o_test.f_wait(() => o_test.o_ml.o_person && !o_test.f_el('#ml-login-account') && o_test.o_ml.s_activity === '', 'logged in with a predefined account');`);
-        assert.equal(await f_v_page(`return o_test.f_s_bar();`), '{no slide} | alpha_testers | manuel_franzini');
-        // an organisation of its own: nothing of privat1 is in it
+        // ── every start without a session shows the login screen, also after "skip" ──
+        await f_open_page();
+        await f_v_page(`await o_test.f_wait(() => o_test.o_ml.b_probed && o_test.f_el('.login'), 'login screen at the start');`);
+        await f_screenshot('8-login-screen');
+        // another account: the data server knows its organisation, nothing of privat1 is in it
+        await f_v_page(`await o_test.f_type('.login input[type="text"]', 'anna'); o_test.f_el('#login-eula-accept').click(); await o_test.f_tick(); await o_test.f_click('Login');
+            await o_test.f_wait(() => o_test.o_ml.o_person && !o_test.f_el('.login') && o_test.o_ml.s_activity === '', 'logged in as anna');`);
+        assert.equal(await f_v_page(`return o_test.f_el('.ml-account').dataset.tooltip;`), 'privat2\nanna');
         assert.equal(await f_v_page(`return o_test.o_ml.a_o_dataset.length;`), 0);
         await f_v_page(`o_test.f_check();`);
         await f_send('Browser.close');

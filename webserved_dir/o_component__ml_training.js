@@ -1,21 +1,17 @@
 import { o_state, f_save_setting__debounced, f_n_motor__axis } from './index.js';
-import { o_actions } from './o_actions.js';
 import { o_component__icon } from './o_component__icon.js';
 import { o_component__ml_stage } from './o_component__ml_stage.js';
 import { o_component__ml_library } from './o_component__ml_library.js';
-import { o_component__ml_slide } from './o_component__ml_slide.js';
 import { o_component__smart_selector } from './o_component__smart_selector.js';
+import { o_component__login } from './o_component__login.js';
 import { f_a_v__moved, f_s_date_time } from './smart_selector.module.js';
 import {
     o_ml,
     N_BYTE__FREE_WARN,
-    A_O_ORGANISATION__PREDEFINED,
     f_save_config,
     f_camera_changed,
-    f_o_calibration__local,
     f_o_dataset__current,
     f_a_s_reason__capture,
-    f_login,
     f_logout,
     f_select_dataset,
     f_refresh_dataset_list__quiet,
@@ -59,21 +55,22 @@ import {
 //
 // Layout after the drawings 2026-11-19-pda_ui_mockup_ml_training,
 // ..._ml_training_box_edit and ..._ml_training_live_annotation: dataset,
-// microscope and objective, classes with keys 1-9, the image captured last,
-// focus points, capture, export; µm per px, px per step, slide, organisation
-// and person in the top bar.
+// classes with keys 1-9, the image captured last, focus points, capture,
+// export. Microscope, objective and slide are in the middle of the top bar
+// (o_component__hardware.js, drawing 2026-11-29-pda_ui_topbar_jonas_frey), who
+// is logged in at its right end. µm per px and px per step are stored with an
+// image as far as they are measured, the top bar does not show them.
 // Boxes are drawn on the live image (o_component__ml_stage.js). From the first
 // box on X and Y stay where they are; "capture" stores the camera image with
 // its boxes. Whoever moves X or Y before that is asked whether the boxes may go.
-// Slide, organisation and person stay in the top bar while the window is closed.
 // A capture with several focus points takes a while: the middle of the live
 // image says which focus point is being taken, no motor can be moved by hand,
 // and "cancel" stops it without keeping an image.
 // Draft, not in a drawing yet: the model row with the base model that is
 // fine-tuned and the epochs, "live" / "done"
-// for a stored image opened from the image list, the message in the middle
-// of the image while a capture or a detection is running, and the list of
-// predefined accounts in front of the login fields.
+// for a stored image opened from the image list, and the message in the middle
+// of the image while a capture or a detection is running.
+// The login screen is o_component__login.js.
 
 let o_component__ml_training = {
     name: 'component-ml-training',
@@ -81,49 +78,20 @@ let o_component__ml_training = {
         ui_icon: o_component__icon,
         ml_stage: o_component__ml_stage,
         ml_library: o_component__ml_library,
-        ml_slide: o_component__ml_slide,
         smart_selector: o_component__smart_selector,
+        ml_login: o_component__login,
     },
     template: `
+        <ml_login />
         <teleport to="#toolbar-ml" defer>
-            <template v-if="o_state.o_panel_visibility.ml_training">
-                <button class="ml-chip" :class="{ empty: !o_calibration.n_um_per_px }" data-control-skip @click="f_open_panel('scale')"
-                    aria-label="µm per px" :data-tooltip="'µm per px\\n' + (o_calibration.n_um_per_px ? 'Size of one image pixel. Stored with every image.' : 'Not calibrated for this camera image. Images are stored without it. Click to open the Size window.')">
-                    <ui_icon s_name="scale" /><span>{{ s_um_per_px }}</span></button>
-                <button class="ml-chip" :class="{ empty: !b_px_per_step }" data-control-skip @click="f_open_panel('setup')"
-                    aria-label="px per step" :data-tooltip="'px per step, X · Y\\n' + (b_px_per_step ? 'Image pixels the picture moves per motor step. Stored with every image.' : 'Not calibrated. Images are stored without it. Click to open Setup.')">
-                    <ui_icon s_name="motor" /><span>{{ s_px_per_step }}</span></button>
-            </template>
-            <ml_slide />
             <span class="ml-chip warning" v-if="o_ml.b_probed && !o_ml.b_reachable" data-tooltip="Data server offline&#10;Start it in a terminal with: deno task launch">
                 <ui_icon s_name="database" /><span>offline</span></span>
+            <!-- drawing 2026-11-29-pda_ui_login_jonas_frey: who is logged in shows in the tooltip of the pictogram -->
             <template v-if="o_ml.o_person">
-                <span class="ml-chip ml-chip--name" :data-tooltip="'Organisation · ' + o_ml.o_organisation.s_name + '\\nAll datasets, slides and models belong to it.'">
-                    <ui_icon s_name="organisation" /><span>{{ o_ml.o_organisation.s_name }}</span></span>
-                <span class="ml-chip ml-chip--name" :data-tooltip="'Logged in · ' + o_ml.o_person.s_name">
-                    <ui_icon s_name="user" /><span>{{ o_ml.o_person.s_name }}</span></span>
-                <button class="toolbar-toggle toolbar-icon" data-control-skip @click="f_logout" aria-label="Log out" data-tooltip="Log out"><ui_icon s_name="logout" /></button>
+                <span class="ml-account" tabindex="0" role="img" :aria-label="'Logged in: ' + o_ml.o_person.s_name + ', ' + o_ml.o_organisation.s_name"
+                    :data-tooltip="o_ml.o_organisation.s_name + '\\n' + o_ml.o_person.s_name"><ui_icon s_name="user" /></span>
+                <button class="toolbar-toggle toolbar-icon" data-control-skip @click="f_logout" aria-label="Log out" data-tooltip="Log out&#10;Back to the login screen."><ui_icon s_name="logout" /></button>
             </template>
-            <form class="ml-login" v-else-if="o_ml.b_probed && o_ml.b_reachable" autocomplete="off" @submit.prevent="f_login">
-                <label class="toolbar-select" data-tooltip="Account · draft&#10;The accounts of the people who test the application. Choosing one logs it in.">
-                    <span aria-hidden="true">account</span><ui_icon s_name="user" /><ui_icon s_name="chevron" />
-                    <select id="ml-login-account" data-control-skip aria-label="Account" :disabled="o_ml.s_activity !== ''" @change="f_login__predefined">
-                        <option value="">account</option>
-                        <optgroup v-for="o_organisation in A_O_ORGANISATION__PREDEFINED" :key="o_organisation.s_name" :label="o_organisation.s_name">
-                            <option v-for="s_name__person in o_organisation.a_s_name__person" :key="s_name__person" :value="o_organisation.s_name + '/' + s_name__person">{{ s_name__person }}</option>
-                        </optgroup>
-                    </select>
-                </label>
-                <label class="ml-chip ml-chip--field" data-tooltip="Organisation&#10;1 to 40 characters: a-z, 0-9, _ and -&#10;A new name creates a new, empty organisation.">
-                    <ui_icon s_name="organisation" />
-                    <input id="ml-login-organisation" type="text" data-control-skip aria-label="Organisation" placeholder="organisation" v-model.trim="s_name__organisation" autocomplete="off" spellcheck="false" maxlength="40" />
-                </label>
-                <label class="ml-chip ml-chip--field" data-tooltip="Name&#10;1 to 40 characters: a-z, 0-9, _ and -">
-                    <ui_icon s_name="user" />
-                    <input id="ml-login-person" type="text" data-control-skip aria-label="Name" placeholder="name" v-model.trim="s_name__person" autocomplete="off" spellcheck="false" maxlength="40" />
-                </label>
-                <button class="toolbar-toggle toolbar-icon" type="submit" data-control-skip :disabled="!s_name__person || !s_name__organisation || o_ml.s_activity !== ''" aria-label="log in" data-tooltip="Log in"><ui_icon s_name="go" /></button>
-            </form>
         </teleport>
 
         <section class="overlay-panel ml-dock" :class="{ visible: o_state.o_panel_visibility.ml_training }" aria-label="ML Training">
@@ -135,8 +103,8 @@ let o_component__ml_training = {
             <div class="ml-dock-body">
                 <p class="cockpit-status error" role="alert" v-if="o_ml.b_probed && !o_ml.b_reachable"
                     data-tooltip="Data server offline&#10;Start it in a terminal with: deno task launch">data server offline</p>
-                <p class="cockpit-status" role="status" v-else-if="o_ml.b_probed && !o_ml.o_person"
-                    data-tooltip="Not logged in&#10;Enter organisation and name in the top bar.">not logged in</p>
+                <button class="btn-small ml-login-open" v-else-if="o_ml.b_probed && !o_ml.o_person" @click="o_ml.b_skip__login = false" aria-label="Login screen"
+                    data-tooltip="Login&#10;The ML features need an account. Opens the login screen."><ui_icon s_name="user" /> Login</button>
                 <p class="cockpit-status warning" role="status" v-else-if="b_disk_low"
                     data-tooltip="Disk space&#10;Below 1 GB the data server accepts no new image.">{{ s_byte__free }} free</p>
 
@@ -149,23 +117,6 @@ let o_component__ml_training = {
                             :a_o_field="a_o_field__dataset" :n_len__max="24" :s_tooltip="s_tooltip__dataset" :f_s_url__thumbnail="f_s_url__thumbnail__dataset"
                             :f_select="f_select_dataset" :f_b_create="f_b_create_dataset" :f_b_update="f_b_update_dataset" :f_delete="f_delete_dataset"
                             :f_refresh="f_refresh_dataset_list__quiet" />
-                    </div>
-
-                    <div class="cockpit-section">
-                        <div class="cockpit-grid">
-                            <div class="cockpit-field" data-tooltip="Microscope&#10;Manufacturer and model. Stored with every image.">
-                                <label class="ml-label" for="ml-microscope"><ui_icon s_name="microscope" /> microscope</label>
-                                <input id="ml-microscope" type="text" data-control-skip list="ml-microscope-list" maxlength="100"
-                                    v-model="o_state.o_ml_config.s_name__microscope" @change="f_save_config" />
-                            </div>
-                            <div class="cockpit-field" data-tooltip="Objective&#10;Names the calibration, for example 10x. µm per px and px per step of the top bar are stored under this name, as far as they are measured; changed values become a new calibration.">
-                                <label class="ml-label" for="ml-calibration"><ui_icon s_name="objective" /> objective</label>
-                                <input id="ml-calibration" type="text" data-control-skip list="ml-calibration-list" maxlength="100"
-                                    v-model="o_state.o_ml_config.s_name__calibration" @change="f_save_config" />
-                            </div>
-                        </div>
-                        <datalist id="ml-microscope-list"><option v-for="s in a_s_name__microscope" :key="s" :value="s"></option></datalist>
-                        <datalist id="ml-calibration-list"><option v-for="s in a_s_name__calibration" :key="s" :value="s"></option></datalist>
                     </div>
 
                     <div class="cockpit-section" v-if="o_dataset">
@@ -254,7 +205,7 @@ let o_component__ml_training = {
                         <smart_selector class="ml-model" s_name__kind="model" :a_o_object="o_ml.a_o_model" :n_id="o_state.o_ml_config.n_id__model"
                             :a_o_field="a_o_field__model" :n_len__max="24" :s_tooltip="s_tooltip__model" :f_s_detail="f_s_detail__model"
                             :f_select="f_select_model" :f_b_update="f_b_update_model" :f_delete="f_delete_model"
-                            :f_create="f_pick_model_file" s_tooltip__create="Upload a YOLO .pt file trained elsewhere. Train makes a model from this dataset." />
+                            :f_create="f_pick_model_file" s_label__create="upload .pt file" s_tooltip__create="Upload a YOLO .pt file trained elsewhere. Train makes a model from this dataset." />
                         <input ref="el_file__model" class="sr-only" type="file" accept=".pt" data-control-skip tabindex="-1" aria-label="Upload model" @change="f_on_model_file" />
                         <button class="btn-small" @click="f_detect" :disabled="!o_state.o_ml_config.n_id__model || o_ml.s_activity !== ''" aria-label="detect objects"
                             data-tooltip="Detect objects&#10;Apply the chosen model to the image. What it finds is shown dashed and is never saved. On the live image it goes as soon as X or Y moves."><ui_icon s_name="detection" /> detect objects</button>
@@ -311,9 +262,6 @@ let o_component__ml_training = {
             o_state: o_state,
             o_ml: o_ml,
             N_CNT__FOCUS_MAX: N_CNT__FOCUS_MAX,
-            A_O_ORGANISATION__PREDEFINED: A_O_ORGANISATION__PREDEFINED,
-            s_name__person: '',
-            s_name__organisation: '',
             b_class__creating: false,
             s_name__class__refused: '',
             s_name__class__new: '',
@@ -329,35 +277,11 @@ let o_component__ml_training = {
         o_dataset: function() {
             return f_o_dataset__current();
         },
-        o_calibration: function() {
-            return f_o_calibration__local();
-        },
-        b_px_per_step: function() {
-            return this.o_calibration.n_px_per_step_x > 0 && this.o_calibration.n_px_per_step_y > 0;
-        },
-        s_um_per_px: function() {
-            let n = this.o_calibration.n_um_per_px;
-            return (n ? this.f_s_number(n) : '—') + ' µm/px';
-        },
-        s_px_per_step: function() {
-            let o = this.o_calibration;
-            return (o.n_px_per_step_x ? this.f_s_number(o.n_px_per_step_x) : '—') + ' · '
-                + (o.n_px_per_step_y ? this.f_s_number(o.n_px_per_step_y) : '—') + ' px/step';
-        },
         b_disk_low: function() {
             return o_ml.n_byte__free !== null && o_ml.n_byte__free < N_BYTE__FREE_WARN;
         },
         s_byte__free: function() {
             return (o_ml.n_byte__free / (1024 * 1024 * 1024)).toFixed(1) + ' GB';
-        },
-        a_s_name__microscope: function() {
-            return o_ml.a_o_microscope.map(function(o){ return o.s_name; });
-        },
-        // objectives already used with the entered microscope
-        a_s_name__calibration: function() {
-            let s_name = o_state.o_ml_config.s_name__microscope.trim().toLowerCase();
-            let o_microscope = o_ml.a_o_microscope.find(function(o){ return o.s_name.toLowerCase() === s_name; });
-            return o_microscope ? [...new Set(o_microscope.a_o_calibration.map(function(o){ return o.s_name; }))] : [];
         },
         s_tooltip__dataset: function() {
             let o_dataset = this.o_dataset;
@@ -508,28 +432,9 @@ let o_component__ml_training = {
         f_train,
         f_cancel_train,
         f_detect,
-        // three significant digits are enough to recognise a calibration
-        f_s_number: function(n) {
-            return Number(n.toPrecision(3)).toString();
-        },
         f_close: function() {
             o_state.o_panel_visibility.ml_training = false;
             f_save_setting__debounced('o_panel_visibility', o_state.o_panel_visibility);
-        },
-        f_open_panel: function(s_panel) {
-            if(!o_state.o_panel_visibility[s_panel]) o_actions.f_invoke('panel.' + s_panel);
-        },
-        f_login: async function() {
-            if(await f_login(this.s_name__person, this.s_name__organisation)) this.s_name__person = '';
-        },
-        // an account of the list: its two names go into the fields and are logged in.
-        // "/" is in no name of an organisation or a person.
-        f_login__predefined: async function(o_evt) {
-            let s_value = o_evt.target.value;
-            o_evt.target.value = '';
-            if(s_value === '') return;
-            [this.s_name__organisation, this.s_name__person] = s_value.split('/');
-            await this.f_login();
         },
         f_logout: function() {
             if(confirm('Log out ' + o_ml.o_person.s_name + '?' + (f_b_view__held() ? ' The boxes on the camera image are lost.' : ''))) f_logout();

@@ -2,7 +2,7 @@
 // and its part of the top bar (slide, login).
 // Data lives on the data server (dataserver_client.module.js); this module
 // connects it with what the local application knows: the camera frame, the
-// stage position, the calibration and the current slide.
+// stage position, the calibration, microscope, objective and the current slide.
 
 import { reactive } from './lib/vue.esm-browser.js';
 import {
@@ -21,6 +21,7 @@ import { f_o_capture__frame } from './o_capture.module.js';
 import { f_b_camera_geometry_matches } from './camera_frame.module.js';
 import { f_v_response__dataserver, f_s_url__dataserver, f_s_token, f_set_token, f_set_on_session_lost } from './dataserver_client.module.js';
 import { f_set_view_hold, f_v_command__own } from './view_hold.module.js';
+import { f_s_name__microscope, f_s_name__objective } from './microscope.module.js';
 
 let N_MS__SAVE_DELAY = 300;
 let N_MS__STATUS_INTERVAL = 10000;
@@ -34,11 +35,6 @@ let N_RPM__FOCUS = 6;
 let N_MS__FOCUS_TIMEOUT = 30000;
 let N_MS__FOCUS_SETTLE = 350;
 let N_MS__REST_TIMEOUT = 3000;
-// the accounts the login offers: the people who test the application. like every
-// organisation and person they are created by their first login.
-let A_O_ORGANISATION__PREDEFINED = [
-    { s_name: 'alpha_testers', a_s_name__person: ['jonas_frey', 'katja_habegger', 'manuel_franzini', 'petra_zahajska'] },
-];
 
 let o_ml = reactive({
     // counts the changes of the size of the camera image: the video element is not reactive
@@ -50,6 +46,9 @@ let o_ml = reactive({
     // session
     o_person: null,
     o_organisation: null,
+    // "skip" on the login screen: the app runs without the ML features until the
+    // next start, a logout or the button "Login" of the window
+    b_skip__login: false,
     // data of the organisation
     a_o_dataset: [],
     a_o_class: [],
@@ -57,7 +56,6 @@ let o_ml = reactive({
     a_o_model: [],
     // what a training can start from, as the data server lists it (model_base.module.js of MicroMatic_Server)
     a_o_model_base: [],
-    a_o_microscope: [],
     // the slides the data server knows, each with o_image__last (see f_refresh_slide_list)
     a_o_slide__server: [],
     n_id__class__active: 0,
@@ -211,9 +209,9 @@ let f_a_s_reason__capture = function(){
     if(!o_ml.o_person) a_s_reason.push('Log in first.');
     if(!f_o_dataset__current()) a_s_reason.push('Select or create a dataset.');
     if(!o_state.b_streaming__webcam) a_s_reason.push('Select a camera in the top bar.');
-    if(f_s_name__slide() === '') a_s_reason.push('Name the slide on the stage (top bar).');
-    if(o_state.o_ml_config.s_name__microscope.trim() === '') a_s_reason.push('Enter the microscope.');
-    if(o_state.o_ml_config.s_name__calibration.trim() === '') a_s_reason.push('Enter the objective.');
+    if(f_s_name__slide() === '') a_s_reason.push('Choose the slide in the top bar.');
+    if(f_s_name__microscope() === '') a_s_reason.push('Choose the microscope in the top bar.');
+    if(f_s_name__objective() === '') a_s_reason.push('Choose the objective in the top bar.');
     if(o_ml.n_byte__free !== null && o_ml.n_byte__free < N_BYTE__FREE_MIN) a_s_reason.push('The disk of the data server is full.');
     if(o_ml.n_cnt__focus > 1){
         if(f_n_step__focus() === null) a_s_reason.push('Focus points need the Z motor. Connect the microcontroller.');
@@ -231,7 +229,7 @@ let f_refresh_status = async function(){
         let o_status = await f_v_api('GET', '/api/status');
         o_ml.b_reachable = true;
         o_ml.n_byte__free = o_status.n_byte__free;
-        // the server was restarted or the session ran out: the top bar must not go on showing a login
+        // the server was restarted or the session ran out: the top bar must not go on showing who is logged in
         if(o_ml.o_person && o_status.b_session === false && s_token === f_s_token()){
             f_set_token('');
             f_clear_session();
@@ -250,7 +248,6 @@ let f_clear_session = function(){
     o_ml.a_o_image = [];
     o_ml.a_o_model = [];
     o_ml.a_o_model_base = [];
-    o_ml.a_o_microscope = [];
     o_ml.a_o_slide__server = [];
     o_ml.o_job = null;
     o_ml.b_library = false;
@@ -261,11 +258,10 @@ let f_clear_session = function(){
 f_set_on_session_lost(f_clear_session);
 
 let f_load_organisation = async function(){
-    let [o_dataset, o_model, o_model_base, o_microscope, o_train] = await Promise.all([
+    let [o_dataset, o_model, o_model_base, o_train] = await Promise.all([
         f_v_api('GET', '/api/dataset'),
         f_v_api('GET', '/api/model'),
         f_v_api('GET', '/api/model_base'),
-        f_v_api('GET', '/api/microscope'),
         f_v_api('GET', '/api/train'),
     ]);
     o_ml.a_o_dataset = o_dataset.a_o_dataset;
@@ -275,7 +271,6 @@ let f_load_organisation = async function(){
     if(!f_o_model_base(o_state.o_ml_config.s_name__model_base)){
         o_state.o_ml_config.s_name__model_base = o_model_base.s_name__default;
     }
-    o_ml.a_o_microscope = o_microscope.a_o_microscope;
     o_ml.o_job = o_train.o_job;
     if(!o_ml.a_o_model.some(function(o){ return o.n_id === o_state.o_ml_config.n_id__model; })){
         o_state.o_ml_config.n_id__model = o_ml.a_o_model.length ? o_ml.a_o_model[0].n_id : 0;
@@ -309,9 +304,10 @@ let f_refresh_session = async function(){
     o_ml.b_probed = true;
 };
 
-let f_login = async function(s_name__person, s_name__organisation){
+// the data server knows the organisation of the username (a_s_account of MicroMatic_Server)
+let f_login = async function(s_name__person, s_password){
     return await f_b_run('login', 'Login', async function(){
-        let o_login = await f_v_api('POST', '/api/login', { v_json: { s_name__person, s_name__organisation } });
+        let o_login = await f_v_api('POST', '/api/login', { v_json: { s_name__person, s_password } });
         f_set_token(o_login.s_token);
         o_ml.b_reachable = true;
         o_ml.o_person = o_login.o_person;
@@ -325,6 +321,8 @@ let f_logout = async function(){
     try { await f_v_api('POST', '/api/logout'); } catch { /* the session is forgotten here in any case */ }
     f_set_token('');
     f_clear_session();
+    // back to the login screen
+    o_ml.b_skip__login = false;
 };
 
 // ─── Slide ──────────────────────────────────────────────────────────
@@ -784,18 +782,15 @@ let f_o_blob__thumbnail = async function(o_blob){
 
 // slide, microscope and calibration of the data server for what is on the stage now
 let f_o_origin__ensured = async function(){
-    let o_config = o_state.o_ml_config;
     let o_calibration__local = f_o_calibration__local();
     let o_slide = await f_v_api('POST', '/api/slide', { v_json: { s_name: f_s_name__slide() } });
-    let o_microscope = await f_v_api('POST', '/api/microscope', { v_json: { s_name: o_config.s_name__microscope.trim() } });
+    let o_microscope = await f_v_api('POST', '/api/microscope', { v_json: { s_name: f_s_name__microscope() } });
     // a value that is not calibrated is stored as empty, not as 0
     let o_value = {};
     for(let s_name in o_calibration__local) o_value[s_name] = o_calibration__local[s_name] > 0 ? o_calibration__local[s_name] : null;
     let o_calibration = await f_v_api('POST', `/api/microscope/${o_microscope.n_id}/calibration`, {
-        v_json: { s_name: o_config.s_name__calibration.trim(), ...o_value },
+        v_json: { s_name: f_s_name__objective(), ...o_value },
     });
-    // keep the suggestions of the two name fields up to date
-    o_ml.a_o_microscope = (await f_v_api('GET', '/api/microscope')).a_o_microscope;
     return { o_slide, o_calibration };
 };
 
@@ -1201,7 +1196,7 @@ let f_detect = async function(){
 };
 
 // ─── Watching the session ───────────────────────────────────────────
-// the top bar shows the login whether the window is open or not
+// the top bar shows who is logged in and the login screen appears, whether the window is open or not
 
 let n_id__interval__status = 0;
 
@@ -1216,7 +1211,6 @@ export {
     o_ml,
     N_BYTE__FREE_WARN,
     N_BYTE__FREE_MIN,
-    A_O_ORGANISATION__PREDEFINED,
     f_save_config,
     f_camera_changed,
     f_o_calibration__local,
