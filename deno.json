@@ -10,6 +10,6 @@
         "test_ml": "deno test -A tests/ml_bbox_test.js tests/ml_focus_layer_test.js tests/smart_selector_test.js tests/view_hold_test.js tests/ml_training_browser_test.js",
         "visual_identity": "deno run --allow-net=127.0.0.1 --allow-read=webserved_dir --allow-write=webserved_dir/visual_identity visual_identity_denojs.js",
         "test_visual_identity": "deno test -A tests/visual_identity_test.js",
-        "test_page": "deno test -A tests/page_running_test.js tests/page_single_browser_test.js"
+        "test_app_server": "deno test -A tests/page_running_test.js tests/page_single_browser_test.js tests/webserver_loopback_test.js"
     }
 }

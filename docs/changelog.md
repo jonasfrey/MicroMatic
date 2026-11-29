@@ -5,6 +5,9 @@ from commit messages; commits titled only "updates" are not listed (see `git log
 
 ## 2026-11-29
 
+**The app server answers this computer only**
+- Port 8000 was open to the whole network: any computer in it could load the application and use its websocket. The app server now listens on `127.0.0.1` alone, as the data server always did. The address in the browser stays `http://localhost:8000`.
+
 **One page at a time** (draft, not drawn)
 - A page that is opened while the application runs already, in another tab or in another browser, does not start: it says so over the whole page, with "reload" for when the other one is closed. The camera and the serial port of the microscope serve one page only.
 - The app server knows the pages that run the application (`page_running.module.js`); it has to be started again for this.

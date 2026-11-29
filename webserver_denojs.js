@@ -890,7 +890,10 @@ let f_handler = async function(o_request, o_conninfo) {
     }
 };
 
+// the app server answers this computer only: nobody else in the network reaches the
+// application, its files or its websocket. "localhost" in the browser arrives here.
 Deno.serve({
+    hostname: '127.0.0.1',
     port: n_port,
     onListen() {
         console.log(`server running on http://localhost:${n_port}`);
