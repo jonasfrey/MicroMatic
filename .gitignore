@@ -12,6 +12,9 @@ __pycache__/
 
 training_data/
 
+# the icon of the desktop entry, made by deno task install from webserved_dir/visual_identity/
+launcher/icon_micromatic.svg
+
 # the old place of the data server, now MicroMatic_Server: its python environment,
 # database, images, models and protocol stay ignored until they are moved there
 venv_yolo/

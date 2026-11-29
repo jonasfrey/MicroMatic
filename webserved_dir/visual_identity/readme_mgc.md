@@ -58,6 +58,12 @@ type scale. `tests/visual_identity_test.js` checks both.
 The roles primary and text on primary, the headings, border width and padding
 are used by the sheets of the page so far, not yet by the app.
 
+The icon of the entry `MicroMatic` in the application menu and on the desktop
+is the logo of MicroMatic in the role primary on a rounded square in the role
+background. `deno task install` makes it (`launcher/icon_micromatic.svg`, not
+in git) and makes it again after a change here; `deno task doctor` tells when
+it is behind.
+
 ## The format of visual_identity.json
 
 - `a_o_color`: the palette, `{ s_name, s_hex }`. The roles point to a colour by its name.

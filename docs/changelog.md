@@ -3,6 +3,11 @@
 What changed in the app, newest first. Before 2026-10-25 the entries are taken
 from commit messages; commits titled only "updates" are not listed (see `git log`).
 
+## 2026-11-29
+
+**Icon of the MicroMatic entry**
+- The entry in the application menu and on the desktop shows the logo of MicroMatic in the colours of the visual identity instead of the old Lux mark. `deno task install` makes it from `webserved_dir/visual_identity/` (`launcher/icon_micromatic.svg`, not in git) and makes it again when the logo or the colours have changed; `launcher/icon_lux.svg` is gone.
+
 ## 2026-11-28
 
 **About and Credits** (drawing `docs/features/hgc_ui/overlay_windows/about/`)
