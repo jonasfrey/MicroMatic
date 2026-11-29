@@ -2706,6 +2706,15 @@ body.ml-docked :is(#webcamVideo, #webcamFrame, .filter-canvas, .auto-move-overla
 .ml-metric-trend { font: 0.6rem var(--font-mono); white-space: nowrap; }
 .ml-metric-trend.good { color: var(--accent-1); }
 .ml-metric-trend.bad { color: var(--yellow); }
+/* the base model is installed before it is trained: what the installation says, in place of the four numbers */
+.ml-install { display: flex; flex-direction: column; gap: 3px; min-width: 0; min-height: 66px; margin-top: 10px; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius); }
+.ml-install-text { font: 0.62rem/1.4 var(--font-mono); color: var(--text); overflow-wrap: anywhere; }
+/* why the last training failed: all of it can be read and copied */
+.ml-job-error {
+  max-height: 140px; overflow-y: auto; padding: 6px 8px; border: 1px solid var(--danger); border-radius: var(--radius);
+  font: 0.62rem/1.4 var(--font-mono); color: var(--text); overflow-wrap: anywhere; white-space: pre-wrap; user-select: text;
+  scrollbar-width: thin; scrollbar-color: var(--border) transparent;
+}
 .ml-dock .ml-train--running {
   justify-content: flex-start; padding-left: 10px; color: var(--text); border-color: var(--accent-1);
   background: linear-gradient(to right, color-mix(in srgb, var(--accent-1) 38%, transparent) var(--ml-progress), transparent var(--ml-progress));
