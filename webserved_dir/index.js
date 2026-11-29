@@ -398,6 +398,31 @@ let f_send_wsmsg_with_response = async function(o_wsmsg, n_ms_timeout = 0){
     });
 };
 
+// ─── One page at a time ─────────────────────────────────────────────
+// the camera and the serial port of the microscope serve one page of the
+// application. the app server says whether another page runs it already
+// (page_running.module.js): 'asking' until it has answered, then 'running' or 'blocked'.
+let s_state__page = 'asking';
+// an app server that does not know the question never answers it: the page runs, as it always did
+let N_MS__PAGE_ANSWER = 1000;
+
+// in place of the application, over the whole page. draft: Jonas asked for it (29.11.2026), it is not drawn.
+let f_show_page_blocked = async function(){
+    // the colours and fonts of the visual identity are on the page before the message shows
+    await o_promise__identity;
+    let el = document.createElement('div');
+    el.className = 'page-blocked';
+    el.setAttribute('role', 'alert');
+    el.innerHTML = `
+        <h1>The app is already running in a different tab or browser.</h1>
+        <p>Close it there, then reload this page.</p>
+        <button class="btn-small" type="button">reload</button>
+        <p class="page-blocked-draft">draft</p>`;
+    el.querySelector('button').addEventListener('click', function(){ window.location.reload(); });
+    document.body.append(el);
+    f_end_loading_screen();
+};
+
 let f_connect = async function() {
     return new Promise(function(resolve, reject) {
         try {
@@ -415,6 +440,15 @@ let f_connect = async function() {
                     )
                 )
                 console.log(o_resp)
+                // a page that is blocked stays so until it is loaded again
+                if(s_state__page !== 'blocked'){
+                    try {
+                        let o_resp__page = await f_send_wsmsg_with_response(f_o_wsmsg('page', { s_state: s_state__page }), N_MS__PAGE_ANSWER);
+                        s_state__page = o_resp__page.v_data.b_running ? 'running' : 'blocked';
+                    } catch {
+                        s_state__page = 'running';
+                    }
+                }
                 resolve();
             };
 
@@ -1136,6 +1170,12 @@ let o_router = createRouter({
 // ─── Connect to app server ──────────────────────────────────────────
 
 await f_connect();
+
+if(s_state__page === 'blocked'){
+    await f_show_page_blocked();
+    // the application does not start on this page: nothing below runs
+    await new Promise(function(){});
+}
 
 // ─── Timestamp ticker ───────────────────────────────────────────────
 

@@ -1,6 +1,7 @@
 import { f_o_scan_jobs } from './scan_jobs.module.js';
 import { f_o_camera_response } from './camera_functions.module.js';
 import { f_o_about } from './about.module.js';
+import { f_o_page_registry } from './page_running.module.js';
 
 import {
     f_db_delete_table_data,
@@ -57,6 +58,9 @@ import {
     f_o_camera__probe,
     f_ensure_recording_dir,
 } from "./recording_functions.module.js";
+
+// the pages that run the application: one at a time (page_running.module.js)
+let o_page_registry = f_o_page_registry();
 
 // ─── CLI args ───────────────────────────────────────────────────────
 
@@ -268,6 +272,14 @@ let f_handler = async function(o_request, o_conninfo) {
                     v_data: { s_message: 'Hello from server!' },
                     s_uuid: o_data.s_uuid,
                 }))
+            }
+            // a page asks whether it may run the application: not while another page does
+            if(o_data.s_type === 'page'){
+                o_socket.send(JSON.stringify({
+                    s_type: 'page_result',
+                    v_data: { b_running: o_page_registry.f_b_running(o_socket, o_data.v_data?.s_state) },
+                    s_uuid: o_data.s_uuid,
+                }));
             }
 
             // ── Flash-related message handlers ──────────────────────
@@ -682,6 +694,7 @@ let f_handler = async function(o_request, o_conninfo) {
 
         o_socket.onclose = function() {
             console.log('websocket disconnected');
+            o_page_registry.f_remove(o_socket);
         };
 
         return o_response;
