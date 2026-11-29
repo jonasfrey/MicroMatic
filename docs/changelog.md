@@ -5,6 +5,13 @@ from commit messages; commits titled only "updates" are not listed (see `git log
 
 ## 2026-11-28
 
+**Visual identity and loading screen** (`webserved_dir/visual_identity/readme_mgc.md`)
+- While the app starts, a loading screen shows the logo of MicroMatic drawing itself, with isolines travelling outwards; it fades out once the app is there, a click ends it at once. Draft, no hand drawing yet.
+- The visual identity of Lux and MicroMatic now lives in this repository: `visual_identity.json` holds palette, type, roles of the UI, the colours of the axes and signals and the settings of the logo animation; `deno task visual_identity` opens the page that edits it (moved here from the diploma workspace).
+- The whole UI takes its colours, fonts and corner radius from it: IBM Plex Sans and IBM Plex Mono instead of Space Grotesk and JetBrains Mono, the greys of the visual identity, one corner radius. The colours of X, Y, Z, warning and danger stay as they were, now editable there.
+- The isolines of the logo animation are thicker and shaded; width, gap and shade are set in the visual identity.
+- The tab of the browser says MicroMatic.
+
 **Live image zoom** (notes: `docs/features/hgc_diplomarbeit/hgc_image_zoom/notes_mgc.md`)
 - Mouse wheel on the live image zooms at the cursor, at any time. While zoomed, drag the image to pan (middle drag also works while a tool uses the left button).
 - An overview in the bottom-right corner shows the whole frame and frames the zoomed part; click or drag in it to move there. Its button zooms back to the whole image.

@@ -1,0 +1,87 @@
+{
+  "s_name": "Lux",
+  "a_o_color": [
+    {
+      "s_name": "Scientific blue",
+      "s_hex": "#212128"
+    },
+    {
+      "s_name": "Graphite",
+      "s_hex": "#2A2A2A"
+    },
+    {
+      "s_name": "Weiss",
+      "s_hex": "#DEDEDE"
+    },
+    {
+      "s_name": "Neue Farbe",
+      "s_hex": "#808080"
+    }
+  ],
+  "o_font": {
+    "o_heading": {
+      "s_family": "IBM Plex Sans",
+      "n_weight": 500,
+      "n_em__tracking": -0.01
+    },
+    "o_body": {
+      "s_family": "IBM Plex Sans",
+      "n_weight": 400,
+      "n_px__size": 12,
+      "n_leading": 1.45
+    },
+    "o_mono": {
+      "s_family": "IBM Plex Mono",
+      "n_weight": 400
+    },
+    "n_scale": 1.25
+  },
+  "o_ui": {
+    "o_role": {
+      "background": {
+        "s_name__color": "Graphite",
+        "n_tint": 100
+      },
+      "surface": {
+        "s_name__color": "Scientific blue",
+        "n_tint": 100
+      },
+      "text": {
+        "s_name__color": "Weiss",
+        "n_tint": 100
+      },
+      "muted": {
+        "s_name__color": "Graphite",
+        "n_tint": 30
+      },
+      "border": {
+        "s_name__color": "Graphite",
+        "n_tint": 70
+      },
+      "primary": {
+        "s_name__color": "Weiss",
+        "n_tint": 100
+      },
+      "on_primary": {
+        "s_name__color": "Scientific blue",
+        "n_tint": 100
+      }
+    },
+    "o_s_hex__function": {
+      "axis_x": "#FF6B35",
+      "axis_y": "#00D4AA",
+      "axis_z": "#5B8DEF",
+      "warning": "#FFC312",
+      "danger": "#FF4757"
+    },
+    "n_px__radius": 4,
+    "n_px__border": 1,
+    "n_px__padding": 10
+  },
+  "o_shader": {
+    "s_name__animation__loading": "draw",
+    "n_width__isoline": 0.12,
+    "n_shade__isoline": 0.5,
+    "n_gap__isoline": 1.25
+  }
+}

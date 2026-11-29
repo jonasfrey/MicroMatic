@@ -3,9 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>OMM - Open Microscope Motorization</title>
+<title>MicroMatic</title>
 <link rel="stylesheet" href="index.css">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Space+Grotesk:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="loading_screen.css">
+<!-- the fonts come with the visual identity: visual_identity/visual_identity.module.js -->
 <script type="importmap">
 {
     "imports": {
@@ -17,7 +18,10 @@
 </script>
 </head>
 <body>
+<div id="loading_screen"></div>
 <div id="app"></div>
+<!-- first the loading screen, it also applies the visual identity -->
+<script type="module" src="loading_screen.module.js"></script>
 <script type="module" src="index.js"></script>
 </body>
 </html>

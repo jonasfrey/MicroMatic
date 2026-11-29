@@ -12,6 +12,7 @@ import { f_s_hint__port_not_chosen, f_s_error__serial_connect } from './serial_h
 import { f_o_hardware_led_config } from './hardware_led.module.js';
 import { f_o_size__default, f_o_size } from './scale_calibration.module.js';
 import { f_b_command__refused } from './view_hold.module.js';
+import { o_promise__identity, f_end_loading_screen } from './loading_screen.module.js';
 import { createApp, reactive, watch, markRaw } from 'vue';
 import { createRouter, createWebHistory } from 'vue-router';
 import {
@@ -1168,7 +1169,10 @@ f_install_control_catalog(o_app, {
 o_app.use(o_router);
 
 globalThis.o_app = o_app;
+// the colours and fonts of the visual identity are on the page before the app shows
+await o_promise__identity;
 o_app.mount('#app');
+f_end_loading_screen();
 
 // recording needs a server build that knows the recording messages; say so once
 // instead of letting the first Record click time out with no explanation

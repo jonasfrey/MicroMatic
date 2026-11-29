@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+  <title>Halbes Auge mit Fokuspunkt</title>
+  <desc>Oberlid und Iris, in der Mitte der Iris liegt der Fokuspunkt, von dem zwei Strahlen nach unten laufen. Jeder Strich beginnt in der Mitte, so wächst das Logo in der Shader-Animation von innen nach aussen.</desc>
+  <path d="M12 5.25Q7 5.25 2 11.5M12 5.25Q17 5.25 22 11.5"/>
+  <path d="M12 5.25A4 4 0 0 0 9.864 12.632M12 5.25A4 4 0 0 1 14.136 12.632"/>
+  <path d="M12 9.25L6 18.75M12 9.25L18 18.75"/>
+</svg>
