@@ -77,6 +77,41 @@ let f_s_desktop_entry = function({ s_path__deno, s_path__launcher, s_path__root,
     ].join('\n') + '\n';
 };
 
+let f_s_escaped__xml = function(s){
+    return s.replace(/[&<>"]/g, function(s_sign){ return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[s_sign]; });
+};
+
+// The icon of the entry, made by deno task install from the logo of MicroMatic
+// and the colours of the visual identity (webserved_dir/visual_identity/): the
+// strokes of the logo in s_hex__stroke on a rounded square in s_hex__background.
+// A launcher gives an icon no colour of its own, so the file names every colour
+// itself and needs nothing from outside. s_svg__logo: a logo of the visual
+// identity, lines in currentColor.
+let f_s_svg__icon = function(s_svg__logo, s_hex__background, s_hex__stroke){
+    let a_s_match = s_svg__logo.match(/<svg\b([^>]*)>([\s\S]*)<\/svg>/);
+    if(!a_s_match) throw new Error('The logo is no SVG file.');
+    let [, s_attribute, s_content] = a_s_match;
+    let f_s_attribute = function(s_name, s_default){
+        return s_attribute.match(new RegExp('\\s' + s_name + '="([^"]*)"'))?.[1] ?? s_default;
+    };
+    let s_title = s_content.match(/<title>([\s\S]*?)<\/title>/)?.[1].trim() || 'MicroMatic';
+    let s_shape = s_content
+        .replace(/<title>[\s\S]*?<\/title>|<desc>[\s\S]*?<\/desc>/g, '')
+        .replaceAll('currentColor', s_hex__stroke)
+        .split('\n').map(function(s){ return s.trim(); }).filter(Boolean)
+        .map(function(s){ return '    ' + s; }).join('\n');
+    // the logo takes 24 of 32 units, as on the drawing of the visual identity its lines take 20 of 24
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 32 32">
+  <title>MicroMatic</title>
+  <desc>${f_s_escaped__xml(s_title)}, from the visual identity (webserved_dir/visual_identity/). Made by deno task install.</desc>
+  <rect width="32" height="32" rx="7" fill="${s_hex__background}"/>
+  <svg x="4" y="4" width="24" height="24" viewBox="${f_s_attribute('viewBox', '0 0 24 24')}" fill="none" stroke="${s_hex__stroke}" stroke-width="${f_s_attribute('stroke-width', '1.5')}" stroke-linecap="round" stroke-linejoin="round">
+${s_shape}
+  </svg>
+</svg>
+`;
+};
+
 // a task of deno.json as the arguments for deno, when the task is one plain
 // "deno ..." command. null for a task that needs a shell: && | > quotes variables.
 let f_a_s_arg__task = function(s_task){
@@ -109,6 +144,7 @@ export {
     A_S_NAME__BROWSER,
     f_s_path__desktop_entry,
     f_s_path__desktop_icon,
+    f_s_svg__icon,
     f_b_chromium_snap__usb,
     f_s_value__desktop,
     f_s_arg__exec,

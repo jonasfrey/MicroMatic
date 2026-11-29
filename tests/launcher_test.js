@@ -5,8 +5,9 @@
 import assert from 'node:assert/strict';
 import {
     f_s_path__desktop_entry, f_s_arg__exec, f_s_desktop_entry, f_a_s_arg__task, f_n_port__app, f_a_n_pid__listening,
-    f_s_path__desktop_icon, f_b_chromium_snap__usb,
+    f_s_path__desktop_icon, f_b_chromium_snap__usb, f_s_svg__icon,
 } from '../launcher/launcher.module.js';
+import { f_o_s_hex__role } from '../webserved_dir/visual_identity/visual_identity.module.js';
 import { S_NAME__ENV__PATH__SERVER, f_o_checkout__server, f_s_url__file } from '../micromatic_server.module.js';
 
 let s_path__repository = decodeURIComponent(new URL('..', import.meta.url).pathname).replace(/\/$/, '');
@@ -46,7 +47,7 @@ Deno.test('the desktop entry: MicroMatic, in a terminal, with absolute paths', (
         s_path__deno: '/home/jonas/.deno/bin/deno',
         s_path__launcher: '/home/jonas/code/MicroMatic/launcher/launcher_denojs.js',
         s_path__root: '/home/jonas/code/MicroMatic',
-        s_path__icon: '/home/jonas/code/MicroMatic/launcher/icon_lux.svg',
+        s_path__icon: '/home/jonas/code/MicroMatic/launcher/icon_micromatic.svg',
     });
     assert.equal(s_entry, [
         '[Desktop Entry]',
@@ -55,7 +56,7 @@ Deno.test('the desktop entry: MicroMatic, in a terminal, with absolute paths', (
         'Comment=Start the microscope application and its data server, or start them again',
         'Exec=/home/jonas/.deno/bin/deno run -A /home/jonas/code/MicroMatic/launcher/launcher_denojs.js',
         'Path=/home/jonas/code/MicroMatic',
-        'Icon=/home/jonas/code/MicroMatic/launcher/icon_lux.svg',
+        'Icon=/home/jonas/code/MicroMatic/launcher/icon_micromatic.svg',
         'Terminal=true',
         'Categories=Science;',
         'Keywords=microscope;Mikroskop;Lux;',
@@ -74,8 +75,8 @@ Deno.test('the desktop starts what the entry says, also for a checkout in a fold
         await Deno.mkdir(s_path__root + '/launcher', { recursive: true });
         await Deno.mkdir(s_path__program.replace(/\/[^/]*$/, ''), { recursive: true });
         await Deno.writeTextFile(s_path__program, '#!/bin/sh\n{ printf \'%s\\n\' "$0" "$@"; pwd; } > "$(dirname "$0")/started.txt.part"\nmv "$(dirname "$0")/started.txt.part" "$(dirname "$0")/started.txt"\n', { mode: 0o755 });
-        await Deno.copyFile(s_path__repository + '/launcher/icon_lux.svg', s_path__root + '/launcher/icon_lux.svg');
-        let o_path = { s_path__deno: s_path__program, s_path__launcher: s_path__root + '/launcher/launcher_denojs.js', s_path__root, s_path__icon: s_path__root + '/launcher/icon_lux.svg' };
+        await Deno.writeTextFile(s_path__root + '/launcher/icon_micromatic.svg', f_s_svg__icon('<svg viewBox="0 0 24 24"><path d="M2 2L22 22"/></svg>', '#000000', '#FFFFFF'));
+        let o_path = { s_path__deno: s_path__program, s_path__launcher: s_path__root + '/launcher/launcher_denojs.js', s_path__root, s_path__icon: s_path__root + '/launcher/icon_micromatic.svg' };
         let s_entry = f_s_desktop_entry(o_path);
         let s_path__entry = s_path__tmp + '/micromatic.desktop';
         await Deno.writeTextFile(s_path__entry, s_entry);
@@ -115,11 +116,19 @@ Deno.test('a deno whose own path contains a percent sign is refused: the desktop
     assert.throws(() => f_s_desktop_entry({ s_path__deno: '/home/100%/.deno/bin/deno', s_path__launcher: '/l', s_path__root: '/r', s_path__icon: '/i' }), /cannot start a program whose path contains %/);
 });
 
-Deno.test('the icon of the entry is a drawing that needs nothing from outside', async () => {
-    let s_svg = await Deno.readTextFile(s_path__repository + '/launcher/icon_lux.svg');
+Deno.test('the icon of the entry is the logo of MicroMatic in the colours of the visual identity, and needs nothing from outside', async () => {
+    let s_path__identity = s_path__repository + '/webserved_dir/visual_identity';
+    let o_s_hex = f_o_s_hex__role(JSON.parse(await Deno.readTextFile(s_path__identity + '/visual_identity.json')));
+    let s_svg__logo = await Deno.readTextFile(s_path__identity + '/logo/micromatic.svg');
+    let s_svg = f_s_svg__icon(s_svg__logo, o_s_hex.background, o_s_hex.primary);
     assert.match(s_svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="256" height="256" viewBox="0 0 32 32">/);
     // a launcher gives an icon no colour of its own: nothing may depend on currentColor, a stylesheet or another file
     assert.doesNotMatch(s_svg, /currentColor|<style|href=|url\(/);
+    assert.ok(s_svg.includes(`<rect width="32" height="32" rx="7" fill="${o_s_hex.background}"/>`));
+    assert.ok(s_svg.includes(`stroke="${o_s_hex.primary}"`));
+    // every line of the logo is there
+    for(let s_d of s_svg__logo.match(/ d="[^"]+"/g)) assert.ok(s_svg.includes(s_d), s_d);
+    assert.throws(() => f_s_svg__icon('<html></html>', '#000000', '#FFFFFF'), /no SVG/);
 });
 
 Deno.test('a task of deno.json becomes the arguments for deno, unless it needs a shell', async () => {

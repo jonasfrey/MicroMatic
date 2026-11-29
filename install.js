@@ -22,7 +22,8 @@ import {
     s_ds,
 } from "./runtimedata.module.js";
 import { f_generate_ino } from './flash_functions.module.js';
-import { f_s_path__desktop_entry, f_s_path__desktop_icon, f_s_desktop_entry, f_b_chromium_snap__usb, A_S_NAME__BROWSER } from './launcher/launcher.module.js';
+import { f_s_path__desktop_entry, f_s_path__desktop_icon, f_s_desktop_entry, f_s_svg__icon, f_b_chromium_snap__usb, A_S_NAME__BROWSER } from './launcher/launcher.module.js';
+import { f_o_s_hex__role } from './webserved_dir/visual_identity/visual_identity.module.js';
 import { f_o_checkout__server } from './micromatic_server.module.js';
 
 // ─── Paths ──────────────────────────────────────────────────────────
@@ -525,6 +526,35 @@ let f_write_desktop_entry = async function(s_path__entry, s_entry, s_place, b_ic
     }
 };
 
+// the icon of the entry, from the logo of MicroMatic and the colours of the visual
+// identity: made again when one of them has changed. launcher/icon_micromatic.svg
+// is made here and not in git; the visual identity is its source.
+let f_write_icon = async function(s_path__icon) {
+    let s_path__identity = `${s_root_dir}${s_ds}webserved_dir${s_ds}visual_identity`;
+    let s_svg;
+    try {
+        let o_identity = JSON.parse(await Deno.readTextFile(`${s_path__identity}${s_ds}visual_identity.json`));
+        let o_s_hex = f_o_s_hex__role(o_identity);
+        s_svg = f_s_svg__icon(await Deno.readTextFile(`${s_path__identity}${s_ds}logo${s_ds}micromatic.svg`), o_s_hex.background, o_s_hex.primary);
+    } catch (o_error) {
+        f_log_error(`the icon could not be made from the visual identity: ${o_error.message}`);
+        a_s_problem.push('icon');
+        return;
+    }
+    let s_svg__now = await Deno.readTextFile(s_path__icon).catch(function() { return ''; });
+    if (s_svg__now === s_svg) {
+        f_log_ok('the icon follows the visual identity');
+        return;
+    }
+    if (b_check_only) {
+        f_log_todo('the icon does not follow the visual identity yet');
+        a_s_problem.push('icon');
+        return;
+    }
+    await Deno.writeTextFile(s_path__icon, s_svg);
+    f_log_ok(`the icon follows the visual identity now (${s_path__icon})`);
+};
+
 let f_setup_desktop = async function() {
     f_log_step('Desktop entry');
     if (Deno.build.os !== 'linux') {
@@ -532,26 +562,28 @@ let f_setup_desktop = async function() {
         return;
     }
     let s_path__home = Deno.env.get('HOME');
+    let s_path__icon = `${s_root_dir}${s_ds}launcher${s_ds}icon_micromatic.svg`;
+    await f_write_icon(s_path__icon);
     let s_entry = f_s_desktop_entry({
         s_path__deno: Deno.execPath(),
         s_path__launcher: `${s_root_dir}${s_ds}launcher${s_ds}launcher_denojs.js`,
         s_path__root: s_root_dir,
-        s_path__icon: `${s_root_dir}${s_ds}launcher${s_ds}icon_lux.svg`,
+        s_path__icon,
     });
     await f_write_desktop_entry(f_s_path__desktop_entry(Deno.env.get('XDG_DATA_HOME'), s_path__home), s_entry, 'in the application menu', false);
 
     // the icon on the desktop, where the user has a desktop folder
     let o_folder = await f_o_run('xdg-user-dir', ['DESKTOP']);
-    let s_path__icon = f_s_path__desktop_icon(o_folder.b_success ? o_folder.s_stdout : '', s_path__home);
+    let s_path__entry__desktop = f_s_path__desktop_icon(o_folder.b_success ? o_folder.s_stdout : '', s_path__home);
     let b_folder = false;
     try {
-        b_folder = s_path__icon !== '' && (await Deno.stat(s_path__icon.replace(/\/[^/]*$/, ''))).isDirectory;
+        b_folder = s_path__entry__desktop !== '' && (await Deno.stat(s_path__entry__desktop.replace(/\/[^/]*$/, ''))).isDirectory;
     } catch { /* no desktop folder */ }
     if (!b_folder) {
         f_log('no desktop folder, so no icon on the desktop');
         return;
     }
-    await f_write_desktop_entry(s_path__icon, s_entry, 'on the desktop', true);
+    await f_write_desktop_entry(s_path__entry__desktop, s_entry, 'on the desktop', true);
 };
 
 // ─── Step: detection libraries of the ML Training window ───────────
