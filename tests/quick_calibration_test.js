@@ -99,7 +99,8 @@ Deno.test('cancelled or failed focus probes do not classify hardware', async () 
 
 Deno.test('hardware overview distinguishes assignments, probe results and live connections', async () => {
     const state = { o_motor__axis: { x: 2, y: 0, z: 1 }, b_connected__esp: true, b_streaming__webcam: true };
-    const c = await component('toolbar', { o_state: state });
+    // the logo is a module of its own; a stand-in is enough here
+    const c = await component('toolbar', { o_state: state, f_s_svg__logo: async () => '' });
     const values = () => c.computed.a_o_hardware().map(o => o.s_value);
     assert.deepEqual(values(), ['live', 'M3', 'M1', 'untested']);
     state.o_focus__probe = { n_motor: 1, s_status: 'no_response', n_ts_ms: 1 };
