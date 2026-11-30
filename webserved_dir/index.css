@@ -2726,6 +2726,34 @@ body.ml-docked :is(#webcamVideo, #webcamFrame, .filter-canvas, .auto-move-overla
   background: linear-gradient(to right, color-mix(in srgb, var(--accent-1) 38%, transparent) var(--ml-progress), transparent var(--ml-progress));
 }
 .ml-train-percent { margin-left: auto; font-size: 0.62rem; font-weight: 400; }
+/* "stop early" stands next to the epochs, on the line of their field */
+.ml-dock .ml-epoch-row { align-items: flex-end; gap: 14px; }
+.ml-early-stop.disabled { color: var(--dim); cursor: not-allowed; }
+.ml-early-stop.disabled input { cursor: not-allowed; }
+
+/* the curves of a training, one chart per kind of value (o_component__ml_curve.js).
+   the two colours of the lines, training and validation, come from the visual identity like every colour: its
+   blue (axis z), and its orange (axis x) a little darker. with the values the identity had on 2026-11-30 the two
+   are checked on the surface of a window for lightness, for contrast (at least 3:1) and for being told apart
+   with a colour vision deficiency; the orange as it is would be too light for a line next to the blue. a text
+   never takes them: the head of a chart keys its words with a short line in the colour. */
+.ml-curve { --ml-series-1: var(--accent-2); --ml-series-2: color-mix(in srgb, var(--accent-0) 85%, #000); margin-top: 10px; min-width: 0; }
+.ml-curve-head { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; min-height: 16px; }
+.ml-curve-key { display: inline-flex; align-items: center; gap: 4px; font: 0.6rem var(--font-mono); color: var(--dim); white-space: nowrap; }
+.ml-curve-swatch { flex: 0 0 12px; width: 12px; height: 6px; }
+.ml-curve-swatch line { stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.ml-curve-value { color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; }
+.ml-curve-plot { display: block; max-width: 100%; height: auto; margin-top: 2px; overflow: visible; cursor: crosshair; outline: none; border-radius: var(--radius); }
+.ml-curve-plot:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 1px; }
+.ml-curve-grid line { stroke: color-mix(in srgb, var(--text) 14%, transparent); stroke-width: 1px; }
+.ml-curve-tick, .ml-curve-caption { font: 9px var(--font-mono); fill: var(--dim); font-variant-numeric: tabular-nums; }
+.ml-curve-line { fill: none; stroke: currentColor; stroke-width: 2px; stroke-linejoin: round; stroke-linecap: round; }
+/* the dot of a line keeps a ring in the colour of the surface: it stays readable where it lies on the other line */
+.ml-curve-dot { fill: currentColor; stroke: var(--surface-solid); stroke-width: 2px; }
+.ml-curve-slot--1 { color: var(--ml-series-1); }
+.ml-curve-slot--2 { color: var(--ml-series-2); }
+.ml-curve-crosshair { stroke: color-mix(in srgb, var(--text) 45%, transparent); stroke-width: 1px; }
+.ml-curve-epoch { font: 700 9px var(--font-mono); fill: var(--text); }
 
 /* at the right end of the top bar: who is logged in, or that the data server is offline */
 #toolbar-ml:empty { display: none; }

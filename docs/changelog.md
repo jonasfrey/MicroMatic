@@ -5,6 +5,11 @@ from commit messages; commits titled only "updates" are not listed (see `git log
 
 ## 2026-11-30
 
+**Training: curves epoch by epoch, and "stop early"** (draft, not drawn; needs MicroMatic Server with `feature/train_curve_early_stop`)
+- User test 3: a plot per epoch was asked for, to see whether a model overfits. The tab Training draws a training as curves over its epochs: the loss on the images the model learns from (training) and on the ones it does not (validation) in one chart, the validation in a chart of its own. Where the training loss keeps falling while the validation loss rises, the model learns its images by heart.
+- The head of a chart says the values of the epoch finished last. The cursor on the chart, or the arrow keys while it has the keyboard, choose another epoch. The curves stay when the training has ended, until the next one starts. YOLOX has its training loss only: it is not validated while it trains.
+- "stop early" next to the epochs: the training ends before its last epoch once the validation has not got better for 10 epochs, and keeps the best model up to there. The number is a setting of the data server. It is off unless it is set: with few images the validation often stays at 0 for the first epochs, and the training would end too early. Not for YOLOX. The line above "train" says when a training stopped early.
+
 **The arrow keys jog X and Y**
 - User test 3: moving the motors with the arrow keys was asked for. The arrow keys move X and Y like A D and W S; the focus stays on Q and E. The keys in the top bar show the kind that was pressed last, the letters or the arrows (draft, as the keys in the top bar are).
 - An arrow key that something on the screen uses itself moves no motor: an open list of a smart select, the handle that orders the classes, a strip of tabs.
