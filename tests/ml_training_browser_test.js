@@ -763,6 +763,9 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
         }
         let f_a_s_class = () => f_v_page(`return [...document.querySelectorAll('.ml-class:not(.ml-class--new)')].map(el => el.querySelector('.ml-class-key').textContent.trim() + ' ' + el.querySelector('.ml-class-name').value);`);
         assert.deepEqual(await f_a_s_class(), ['1 ceratium', '2 Luftblase']);
+        // every class says at the right of its name how many boxes it has in the dataset: none yet
+        let f_a_s_count = () => f_v_page(`return [...document.querySelectorAll('.ml-class:not(.ml-class--new) .ml-class-count')].map(el => el.textContent.trim());`);
+        assert.deepEqual(await f_a_s_count(), ['0', '0']);
         // the same name again is refused and nothing is added
         await f_v_page(`await o_test.f_type('[aria-label="New class name"]', 'CERATIUM', 'Enter'); await o_test.f_wait(() => o_test.o_ml.s_error.includes('exists already'), 'name refused');
             o_test.o_state.a_o_toast.length = 0; await o_test.f_type('[aria-label="New class name"]', '');`);
@@ -1127,6 +1130,8 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
         await f_v_page(`o_test.f_watch_text('.ml-viewer-status');`);
         await f_drag(0.25, 0.25, 0.5, 0.5);
         assert.deepEqual(await f_v_page(`return [o_test.o_ml.a_o_bbox.length, o_test.o_ml.n_idx__bbox__selected, o_test.f_a_s_box()];`), [1, -1, ['1ceratium']]);
+        // the class counts the box as soon as it is drawn
+        assert.deepEqual(await f_a_s_count(), ['1', '0']);
         await f_wait_saved();
         assert.deepEqual(await f_v_page(`return o_test.f_a_s_text__watched();`), ['0 boxes', '1 box · saving', '1 box · saved']);
         assert.deepEqual(f_a_a_n_bbox((await f_o_image__server(3)).a_o_bbox), [[1, 0.375, 0.375, 0.25, 0.25]]);
@@ -1877,6 +1882,12 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
         // ── tab Dataset: "export" says how large the download is going to be, and the archive is downloaded under the name of the dataset ──
         await f_click__tab('Dataset');
         let o_export = await f_check_export(5, 'five images with their boxes');
+        // the boxes of every class, over all images of the dataset; the numbers stand flush right, between name and order
+        assert.deepEqual(await f_a_s_count(), ['6', '1']);
+        assert.deepEqual(await f_v_page(`let a_o_row = [...document.querySelectorAll('.ml-class:not(.ml-class--new)')].map(el => ({
+                o_name: el.querySelector('.ml-class-name').getBoundingClientRect(), o_count: el.querySelector('.ml-class-count').getBoundingClientRect(), o_order: el.querySelector('.ml-class-order').getBoundingClientRect() }));
+            return [a_o_row.every(o => o.o_count.left >= o.o_name.right && o.o_count.right <= o.o_order.left), new Set(a_o_row.map(o => o.o_count.right)).size,
+                getComputedStyle(document.querySelector('.ml-class-count')).textAlign];`), [true, 1, 'right']);
         await f_screenshot('8-tab-dataset');
         await f_v_page(`o_test.o_state.a_o_toast.length = 0; await o_test.f_click('export'); await o_test.f_wait(() => o_test.a_s_download.length === 1 && o_test.o_ml.s_activity === '', 'download');`);
         assert.deepEqual(await f_v_page(`return o_test.o_state.a_o_toast.splice(0).map(o => o.s_type + ': ' + o.s_message);`), ['success: Export of 5 images started. It appears in the downloads of the browser.']);
@@ -1904,7 +1915,7 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
         // ── a class with boxes is deleted only after the question, and its boxes go with it ──
         await f_v_page(`o_test.a_s_dialog.length = 0; await o_test.f_click('Delete class Luftblase'); await o_test.f_wait(() => o_test.o_ml.a_o_class.length === 1 && o_test.o_ml.s_activity === '', 'class deleted');`);
         assert.deepEqual(await f_v_page(`return o_test.a_s_dialog.splice(0);`), ['The class "Luftblase" is used by 1 box. Delete the class and this box?']);
-        assert.deepEqual([(await f_o_image__server(3)).a_o_bbox.length, await f_v_page(`return o_test.o_ml.a_o_image.map(o => o.a_o_bbox.length);`), await f_a_s_class()], [0, [1, 0, 2, 2, 1], ['1 ceratium']]);
+        assert.deepEqual([(await f_o_image__server(3)).a_o_bbox.length, await f_v_page(`return o_test.o_ml.a_o_image.map(o => o.a_o_bbox.length);`), await f_a_s_class(), await f_a_s_count()], [0, [1, 0, 2, 2, 1], ['1 ceratium'], ['6']]);
         // the export is smaller by them
         assert.ok((await f_check_export(5, 'a class and its box deleted')).n_byte < o_export.n_byte);
 

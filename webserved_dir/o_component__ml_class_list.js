@@ -14,6 +14,8 @@ import {
 // of every class, and below them the row that makes a new one. The tabs
 // Dataset and Annotation of the ML Training window both show it: a click on a
 // row, or its key 1 to 9, chooses the class of the next box.
+// Draft, not in the drawing: the number of boxes a class has in the dataset,
+// at the right of its name (user test 2026-11-30).
 
 let o_component__ml_class_list = {
     name: 'component-ml-class-list',
@@ -32,6 +34,7 @@ let o_component__ml_class_list = {
                         @change="f_on_class_color(o_class, $event)" />
                     <input class="ml-class-name" type="text" data-control-skip :value="o_class.s_name" :aria-label="'Name of class ' + (n_idx + 1)" maxlength="50"
                         @change="f_on_class_name(o_class, $event)" @keydown.enter="$event.target.blur()" />
+                    <span class="ml-class-count" data-tooltip="Boxes · draft&#10;How many boxes of this class the images of the dataset have.">{{ f_n_cnt__bbox__of_class(o_class) }}</span>
                     <button class="cockpit-icon-button ml-class-order" data-control-skip @click.stop @pointerdown.stop.prevent="f_on_order_down(o_class, $event)"
                         @keydown.up.prevent="f_move_class(o_class, -1)" @keydown.down.prevent="f_move_class(o_class, 1)"
                         :aria-label="'Change order of class ' + o_class.s_name"
@@ -57,6 +60,7 @@ let o_component__ml_class_list = {
         };
     },
     methods: {
+        f_n_cnt__bbox__of_class,
         // Enter creates the class, and so does leaving the field: a typed name is not lost
         f_create_class: async function(o_evt) {
             let s_name = this.s_name__class__new.trim();
