@@ -64,6 +64,9 @@ let o_ml = reactive({
     a_o_model: [],
     // what a training can start from, as the data server lists it (model_base.module.js of MicroMatic_Server)
     a_o_model_base: [],
+    // how many epochs a training that may stop early waits for a better validation, as the data server
+    // says it; null for one that does not say it
+    n_epoch__early_stop: null,
     // the slides the data server knows, each with o_image__last (see f_refresh_slide_list)
     a_o_slide__server: [],
     n_id__class__active: 0,
@@ -248,6 +251,7 @@ let f_clear_session = function(){
     o_ml.a_o_image = [];
     o_ml.a_o_model = [];
     o_ml.a_o_model_base = [];
+    o_ml.n_epoch__early_stop = null;
     o_ml.a_o_slide__server = [];
     o_ml.o_job = null;
     o_ml.o_export = null;
@@ -267,6 +271,7 @@ let f_load_organisation = async function(){
     o_ml.a_o_dataset = o_dataset.a_o_dataset;
     o_ml.a_o_model = o_model.a_o_model;
     o_ml.a_o_model_base = o_model_base.a_o_model_base;
+    o_ml.n_epoch__early_stop = Number.isInteger(o_model_base.n_epoch__early_stop) ? o_model_base.n_epoch__early_stop : null;
     // the base model chosen last time, when the data server still offers it
     if(!f_o_model_base(o_state.o_ml_config.s_name__model_base)){
         o_state.o_ml_config.s_name__model_base = o_model_base.s_name__default;
@@ -1222,6 +1227,13 @@ let f_watch_job = function(){
     }, N_MS__JOB_INTERVAL);
 };
 
+// the training of the chosen base model may stop early: "stop early" is set, and the model is one that is
+// validated while it trains. without a validation nothing says when to stop.
+let f_b_early_stop = function(){
+    let o_model_base = f_o_model_base(o_state.o_ml_config.s_name__model_base);
+    return !!o_state.o_ml_config.b_early_stop && !!o_model_base && !!o_model_base.b_validation;
+};
+
 // s_name: how the model is going to be named
 let f_train = async function(s_name){
     let o_dataset = f_o_dataset__current();
@@ -1229,7 +1241,7 @@ let f_train = async function(s_name){
     return await f_b_run('train', 'Starting the training', async function(){
         await f_save_bbox__now();
         let o_result = await f_v_api('POST', `/api/dataset/${o_dataset.n_id}/train`, {
-            v_json: { s_name, n_epoch: o_state.o_ml_config.n_epoch, s_name__model_base: o_state.o_ml_config.s_name__model_base },
+            v_json: { s_name, n_epoch: o_state.o_ml_config.n_epoch, s_name__model_base: o_state.o_ml_config.s_name__model_base, b_early_stop: f_b_early_stop() },
         });
         o_ml.o_job = o_result.o_job;
         f_watch_job();
@@ -1347,6 +1359,7 @@ export {
     f_export,
     f_b_job__active,
     f_o_model_base,
+    f_b_early_stop,
     f_train,
     f_cancel_train,
     f_select_model,

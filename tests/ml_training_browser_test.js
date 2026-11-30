@@ -7,7 +7,8 @@
 //               a box, the zoom of the image under the boxes, the pager, the list of images,
 //               focus layers and the focus groups their images form
 //   Training    the model that is going to be trained, the question below 20 images, the four
-//               numbers of a running training, "train" as a progress bar, cancel
+//               numbers of a running training, "train" as a progress bar, cancel, the curves of
+//               a training epoch by epoch, "stop early"
 //   Inference   the trained model, prediction on the live image and on a stored image
 // and logout.
 // Camera, motors and the local application server are replaced by a small
@@ -34,7 +35,7 @@ let s_index = `
     export const o_state = reactive({
         b_applied__setting: true,
         o_panel_visibility: { ml_training: false, scale: false, setup: false, slide_library: false },
-        o_ml_config: { n_id__dataset: 0, n_id__model: 0, n_epoch: 50, s_name__model_base: '', s_tab: 'dataset', n_cnt__focus_layer: 1, n_step__focus_layer: 20 },
+        o_ml_config: { n_id__dataset: 0, n_id__model: 0, n_epoch: 50, b_early_stop: false, s_name__model_base: '', s_tab: 'dataset', n_cnt__focus_layer: 1, n_step__focus_layer: 20 },
         o_microscope_config: { a_o_microscope: [], a_o_objective: [], n_id__microscope: 0, n_id__objective: 0 },
         o_calibration: { n_um__per_px: 0, o_camera__scale: null },
         a_n_step__per_px: [0, 0, 0],
@@ -447,8 +448,10 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
     // the fake worker reports every detection library as installed, except this one: YOLOX-S has to be
     // installed before it is trained, which takes the fake worker 4 seconds. only the RF-DETR models
     // report a validation value. an epoch of a training takes N_SEC__EPOCH, so that the numbers of a
-    // running training can be read.
-    let o_server = await f_o_dataserver__start({ DATASERVER_A_S_ORIGIN__ALLOWED: s_url__page, FAKE_S_LIBRARY__MISSING: 'yolox', FAKE_N_SEC__INSTALL: '4', FAKE_N_SEC__EPOCH: String(N_SEC__EPOCH) });
+    // running training can be read. a training that may stop early waits one epoch for a better validation:
+    // the fake worker has its best one in epoch 2 and ends after epoch 3.
+    let o_server = await f_o_dataserver__start({ DATASERVER_A_S_ORIGIN__ALLOWED: s_url__page, FAKE_S_LIBRARY__MISSING: 'yolox', FAKE_N_SEC__INSTALL: '4', FAKE_N_SEC__EPOCH: String(N_SEC__EPOCH),
+        DATASERVER_N_EPOCH__EARLY_STOP: '1' });
     let s_path__profile = await Deno.makeTempDir();
     let o_chrome, o_socket;
     try {
@@ -983,7 +986,7 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
         assert.deepEqual(await f_a_n_calibration(), [0.52, 2.5, 2]);
         assert.equal(await f_v_page(`return o_test.f_el_button('capture').disabled;`), false);
         assert.deepEqual(await f_v_page(`return o_test.o_saved.o_ml_config;`),
-            { n_id__dataset: 1, n_id__model: 0, n_epoch: 50, s_name__model_base: 'rfdetr_nano', s_tab: 'annotation', n_cnt__focus_layer: 1, n_step__focus_layer: 20 });
+            { n_id__dataset: 1, n_id__model: 0, n_epoch: 50, b_early_stop: false, s_name__model_base: 'rfdetr_nano', s_tab: 'annotation', n_cnt__focus_layer: 1, n_step__focus_layer: 20 });
 
         // ── the live image is only looked at: nothing is drawn on it, and X and Y move at any time ──
         assert.equal(await f_v_page(`return !!o_test.f_el('.ml-stage') || !!o_test.f_el('.ml-viewer');`), false);
@@ -1527,7 +1530,16 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
         // the tooltip of the model says exactly what is fine-tuned
         assert.equal(await f_v_page(`return o_test.f_el('.ml-model').dataset.tooltip;`),
             'Model · YOLOX-S\nyolox_s.pth · Megvii · COCO, 80 classes · 9.0 M parameters · 640 px · yolox not installed · Apache-2.0');
+        // "stop early" next to the epochs: [set, can be set, what it explains]. YOLOX is not validated while it trains, so it cannot stop early
+        let f_a_v_early_stop = () => f_v_page(`let el = o_test.f_el('#ml-early-stop'); return [el.checked, !el.disabled, el.closest('label').dataset.tooltip];`);
+        let s_tooltip__early_stop = 'Stop early · draft\nEnd the training before its last epoch once the validation has not got better for 1 epoch. The best model up to there is kept.'
+            + ' With few images it can end too early: the validation then often stays at 0 for the first epochs.';
+        assert.deepEqual(await f_a_v_early_stop(), [false, false, 'Stop early · draft\nYOLOX-S is not validated while it trains: nothing says when to stop.']);
         await f_v_page(`await o_test.f_click('Model'); await o_test.f_choose('RF-DETR-Nano');`);
+        // RF-DETR is: it can be set, and it is not set by itself
+        assert.deepEqual(await f_a_v_early_stop(), [false, true, s_tooltip__early_stop]);
+        assert.deepEqual(await f_v_page(`let o_epoch = o_test.f_el('#ml-epoch').getBoundingClientRect(); let o_label = o_test.f_el('.ml-early-stop').getBoundingClientRect(); let o_body = o_test.f_el('.ml-dock-body').getBoundingClientRect();
+            return [o_test.f_el('.ml-early-stop').textContent.trim(), o_label.left > o_epoch.right, o_label.right <= o_body.right, Math.abs(o_label.bottom - o_epoch.bottom) <= 1];`), ['stop early', true, true, true]);
         assert.deepEqual(await f_a_v_train(), ['RF-DETR-Nano', false,
             'Train\nFine-tune RF-DETR Nano with the images of the dataset. Needs at least 2 of them and 1 box; a good model needs at least 20 images.', 'rfdetr_nano']);
         assert.equal(await f_v_page(`return o_test.f_el('.ml-model').dataset.tooltip;`),
@@ -1541,6 +1553,16 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
         let f_o_training = () => f_v_page(`return await o_test.f_o_training();`);
         assert.equal(await f_v_page(`return o_test.f_el_button('train').querySelector('svg path').getAttribute('d').slice(0, 15);`), 'M12 3.5A3.2 3.2');
         assert.deepEqual(await f_o_training(), { o_job: null, a_a_s_metric: [], s_label: 'train', s_role: '', s_percent__aria: '', s_percent: '', s_percent__style: '', s_status: '' });
+        // the curves of a training, chart by chart: what its head says ([title, [name of a line, its value] ..]), the lines that are drawn
+        // with their number of points ('' for a dot alone), the numbers at the axis of the values and at the axis of the epochs
+        let f_a_o_curve = () => f_v_page(`return [...document.querySelectorAll('.ml-dock .ml-curve')].map(el => ({
+            a_v_head: [el.querySelector('.ml-curve-head .cockpit-label').textContent.trim(), ...[...el.querySelectorAll('.ml-curve-key')].map(el_key => [el_key.querySelector('.ml-curve-name')?.textContent.trim() ?? '', el_key.querySelector('.ml-curve-value').textContent.trim()])],
+            a_s_line: [...el.querySelectorAll('.ml-curve-plot g[data-series]')].map(el_line => el_line.dataset.series + ':' + (el_line.querySelector('path')?.getAttribute('d').split('L').length ?? '') + ':' + el_line.querySelectorAll('circle').length),
+            a_s_tick__value: [...el.querySelectorAll('.ml-curve-tick text[text-anchor="end"]')].map(el_text => el_text.textContent.trim()),
+            a_s_tick__epoch: [...el.querySelectorAll('.ml-curve-tick text[text-anchor="middle"]')].map(el_text => el_text.textContent.trim()),
+        }));`);
+        // without a training there is none
+        assert.deepEqual(await f_a_o_curve(), []);
         await f_screenshot('6-tab-training');
 
         // ── below 20 images "train" asks first: a model trained with fewer is rarely a good one ──
@@ -1571,14 +1593,14 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
 
         // what the fake worker reports of a training (test/fake_yolo_worker.py of MicroMatic_Server): 4 steps in every epoch, 2.5 of
         // them per second; a loss of 1 / (finished epochs + step / 4), 1 / epoch at the end of an epoch; a validation of 1 - 1 / (epoch + 1).
-        // o_training: the tab as it shows a job with n_epoch finished epochs, of 3
+        // o_training: the tab as it shows a job with n_epoch finished epochs, of n_epoch__total
         let f_n_reported = n => Math.round(n * 1e4) / 1e4;
-        let f_check_training = (o_training, s_what) => {
+        let f_check_training = (o_training, s_what, n_epoch__total = 3) => {
             let o_job = o_training.o_job;
             let n_epoch = o_job.n_epoch;
             let s_what__job = s_what + ': ' + JSON.stringify(o_training);
             let [a_s_epoch, a_s_iteration, a_s_loss, a_s_validation] = o_training.a_a_s_metric;
-            assert.deepEqual([a_s_epoch, a_s_iteration], [['epoch', (n_epoch + 1) + '/3', '', ''], ['iterations', '2.5/second', '', '']], s_what__job);
+            assert.deepEqual([a_s_epoch, a_s_iteration], [['epoch', (n_epoch + 1) + '/' + n_epoch__total, '', ''], ['iterations', '2.5/second', '', '']], s_what__job);
             // the loss of the step reported last, to three places; "improving" as soon as two epochs can be compared: 1 / 2 is below 1 / 1
             let a_s_loss__possible = [0, 1, 2, 3, 4].map(n_iteration => n_epoch + n_iteration / 4).filter(n => n > 0).map(n => f_n_reported(1 / n).toFixed(3));
             assert.ok(a_s_loss__possible.includes(a_s_loss[1]), s_what__job);
@@ -1589,7 +1611,7 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
                 ? ['validation', (n_validation * 100).toFixed(1) + '%', '↑ +' + ((n_validation - 0.5) * 100).toFixed(1) + '% this run', 'good']
                 : ['validation', '—', '', ''], s_what__job);
             // the bar says how far the whole training is: finished epochs and the steps of the one that runs
-            let a_s_percent__possible = [0, 1, 2, 3, 4].map(n_iteration => String(Math.round((n_epoch + n_iteration / 4) / 3 * 100)));
+            let a_s_percent__possible = [0, 1, 2, 3, 4].map(n_iteration => String(Math.round((n_epoch + n_iteration / 4) / n_epoch__total * 100)));
             assert.ok(a_s_percent__possible.includes(o_training.s_percent__aria), s_what__job);
             assert.deepEqual([o_training.s_label, o_training.s_role, o_training.s_percent, o_training.s_percent__style, o_training.s_status],
                 ['cancel training', 'progressbar', o_training.s_percent__aria + '% complete', o_training.s_percent__aria + '%', ''], s_what__job);
@@ -1601,6 +1623,8 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
         };
         // the first epoch: no epoch is finished, so nothing is validated and nothing can be compared
         f_check_training(await f_o_training__in_epoch(0), 'first epoch');
+        // and there is nothing to draw yet
+        assert.deepEqual(await f_a_o_curve(), []);
 
         // ── a click on the bar cancels the training, after a question; "no" lets it run ──
         let s_question__cancel = 'Cancel the training? What it has learned so far is lost.';
@@ -1630,19 +1654,103 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
         o_form__model.set('model', new Blob(['FAKEMODEL weights']), 'from elsewhere.pt');
         o_form__model.set('s_name', 'from elsewhere');
         assert.equal((await f_o_request(o_server, 'POST', '/api/model', { s_token, o_form: o_form__model })).n_status, 201);
+        // this one has 5 epochs and may stop early: the fake worker ends it after the third, one epoch after its best validation
+        await f_v_page(`await o_test.f_type('#ml-epoch', '5'); o_test.f_el('#ml-early-stop').click(); await o_test.f_tick();`);
+        assert.deepEqual([await f_a_v_early_stop(), await f_v_page(`return o_test.o_saved.o_ml_config.b_early_stop;`)], [[true, true, s_tooltip__early_stop], true]);
         await f_v_page(`o_test.a_s_dialog.length = 0; o_test.o_state.a_o_toast.length = 0; o_test.f_watch_text('.ml-train-percent');`);
         await f_click__mouse('train');
-        f_check_training(await f_o_training__in_epoch(1), 'second epoch');
-        f_check_training(await f_o_training__in_epoch(2), 'third epoch');
+        f_check_training(await f_o_training__in_epoch(1), 'second epoch', 5);
+        // one epoch is finished: every curve has its first point, a dot. the loss on the images the model learns from and on the
+        // ones it does not, in one chart; the validation, a share, in a chart of its own that starts at 0. the head of a chart says
+        // the values of the epoch finished last; the axis of the epochs spans the whole training.
+        assert.deepEqual(await f_a_o_curve(), [
+            { a_v_head: ['loss', ['training', '1.000'], ['validation', '0.600']], a_s_line: ['training::1', 'validation::1'], a_s_tick__value: ['0.6', '0.8', '1.0'], a_s_tick__epoch: ['1', '3', '5'] },
+            { a_v_head: ['validation', ['', '50.0%']], a_s_line: ['validation::1'], a_s_tick__value: ['0%', '20%', '40%', '60%'], a_s_tick__epoch: ['1', '3', '5'] },
+        ]);
+        // while it runs "stop early" stays as it is
+        assert.deepEqual((await f_a_v_early_stop()).slice(0, 2), [true, false]);
+        f_check_training(await f_o_training__in_epoch(2), 'third epoch', 5);
+        // two epochs: the dots are lines now
+        assert.deepEqual(await f_a_o_curve(), [
+            { a_v_head: ['loss', ['training', '0.500'], ['validation', '0.500']], a_s_line: ['training:2:1', 'validation:2:1'], a_s_tick__value: ['0.4', '0.6', '0.8', '1.0'], a_s_tick__epoch: ['1', '3', '5'] },
+            { a_v_head: ['validation', ['', '66.7%']], a_s_line: ['validation:2:1'], a_s_tick__value: ['0%', '50%', '100%'], a_s_tick__epoch: ['1', '3', '5'] },
+        ]);
+        // the charts lie below the four numbers and above the bar, one below the other, inside the window; nothing of them is cut off
+        let f_a_b_curve__placed = () => f_v_page(`let a_o_rect = [...document.querySelectorAll('.ml-dock .ml-curve')].map(el => el.getBoundingClientRect());
+            let a_o_plot = [...document.querySelectorAll('.ml-dock .ml-curve-plot')].map(el => el.getBoundingClientRect());
+            let o_body = o_test.f_el('.ml-dock-body').getBoundingClientRect(); let o_footer = o_test.f_el('.ml-dock .cockpit-footer').getBoundingClientRect();
+            let o_above = (o_test.f_el('.ml-metric-grid') || o_test.f_el('#ml-epoch')).getBoundingClientRect();
+            return [a_o_rect[0].top >= o_above.bottom, a_o_rect[1].top >= a_o_rect[0].bottom, a_o_rect[1].bottom <= o_footer.top,
+                a_o_rect.concat(a_o_plot).every(o => o.left >= o_body.left && o.right <= o_body.right), a_o_plot.map(o => Math.round(o.width) + ' x ' + Math.round(o.height)).join(', '),
+                o_test.f_el('.ml-dock-body').scrollHeight <= o_test.f_el('.ml-dock-body').clientHeight];`);
+        assert.deepEqual(await f_a_b_curve__placed(), [true, true, true, true, '279 x 104, 279 x 104', true]);
         await f_screenshot('6-tab-training-running');
         await f_v_page(`await o_test.f_wait(() => o_test.o_ml.o_job?.s_status === 'done' && o_test.o_ml.a_o_model.length === 2, 'training done', ${(N_SEC__EPOCH * 3 + 8) * 1000});`);
-        // the bar rose into the last epoch; with the end of the training "train" is back, and the line above it says what was trained
+        // the bar rose into the third epoch of five; with the end of the training "train" is back, and the line above it says what was
+        // trained, and that the training stopped early
         let a_n_percent = await f_a_n_percent();
-        assert.ok(a_n_percent.length >= 3 && a_n_percent.at(-1) >= 75, JSON.stringify(a_n_percent));
+        assert.ok(a_n_percent.length >= 3 && a_n_percent.at(-1) >= 40 && a_n_percent.at(-1) <= 60, JSON.stringify(a_n_percent));
         o_training = await f_o_training();
-        assert.deepEqual([{ ...o_training, o_job: null }, o_training.o_job.n_progress_nor, await f_v_page(`return [o_test.a_s_dialog.splice(0), o_test.o_state.a_o_toast.map(o => o.s_type + ': ' + o.s_message)];`)],
-            [{ o_job: null, a_a_s_metric: [], s_label: 'train', s_role: '', s_percent__aria: '', s_percent: '', s_percent__style: '', s_status: 'trained RF-DETR-Nano-Ceratium Test' }, 1,
+        assert.deepEqual([{ ...o_training, o_job: null }, [o_training.o_job.n_progress_nor, o_training.o_job.b_early_stop, o_training.o_job.n_epoch, o_training.o_job.n_epoch__total],
+            await f_v_page(`return [o_test.a_s_dialog.splice(0), o_test.o_state.a_o_toast.map(o => o.s_type + ': ' + o.s_message)];`)],
+            [{ o_job: null, a_a_s_metric: [], s_label: 'train', s_role: '', s_percent__aria: '', s_percent: '', s_percent__style: '', s_status: 'trained RF-DETR-Nano-Ceratium Test · stopped early at epoch 3/5' }, [1, true, 3, 5],
                 [[s_question__train], ['success: Training finished: model "RF-DETR-Nano-Ceratium Test"']]]);
+        // the curves stay when the training has ended: three epochs of five. the loss on the images the model does not learn from was
+        // lowest in the second epoch and rose again, while the training loss kept falling.
+        let a_o_curve__done = [
+            { a_v_head: ['loss', ['training', '0.333'], ['validation', '0.600']], a_s_line: ['training:3:1', 'validation:3:1'], a_s_tick__value: ['0.0', '0.5', '1.0'], a_s_tick__epoch: ['1', '3', '5'] },
+            { a_v_head: ['validation', ['', '75.0%']], a_s_line: ['validation:3:1'], a_s_tick__value: ['0%', '50%', '100%'], a_s_tick__epoch: ['1', '3', '5'] },
+        ];
+        assert.deepEqual([await f_a_o_curve(), await f_a_b_curve__placed()], [a_o_curve__done, [true, true, true, true, '279 x 104, 279 x 104', true]]);
+        // the lines end where the training ended, at the third of five epochs: in the middle of the axis. a dot ends each.
+        assert.deepEqual(await f_v_page(`let el = o_test.f_el('.ml-curve[data-curve="loss"] .ml-curve-plot'); let o_plot = el.getBoundingClientRect();
+            let a_el_dot = [...el.querySelectorAll('circle')];
+            // the middle of the axis of the epochs: 34 px for the numbers at its left, 9 px free at its right
+            let n_x__middle = 34 + (280 - 34 - 9) / 2;
+            // a colour as the screen shows it: red, green, blue
+            let f_a_n_rgb = s_color => { let o_ctx = document.createElement('canvas').getContext('2d'); o_ctx.fillStyle = s_color; o_ctx.fillRect(0, 0, 1, 1); return [...o_ctx.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+            return [a_el_dot.map(el_dot => { let o_dot = el_dot.getBoundingClientRect(); return Math.abs(o_dot.left + o_dot.width / 2 - o_plot.left - n_x__middle) < 1; }), a_el_dot.map(el_dot => el_dot.getAttribute('r')),
+                [...el.querySelectorAll('g[data-series]')].map(el_line => f_a_n_rgb(getComputedStyle(el_line).color)), getComputedStyle(el.querySelector('path')).strokeWidth];`),
+            // the colours of the lines are the blue of the visual identity and its orange, a little darker
+            [[true, true], ['4', '4'], [[91, 141, 239], [217, 91, 45]], '2px']);
+        // the numbers below a chart count epochs: the word stands in front of the first one, and does not run into it
+        assert.deepEqual(await f_v_page(`return [...document.querySelectorAll('.ml-dock .ml-curve')].map(el => { let el_caption = el.querySelector('.ml-curve-caption');
+            let o_caption = el_caption.getBoundingClientRect(); let o_tick = el.querySelector('.ml-curve-tick text[text-anchor="middle"]').getBoundingClientRect(); let o_body = o_test.f_el('.ml-dock-body').getBoundingClientRect();
+            return [el_caption.textContent.trim(), o_caption.right < o_tick.left, o_caption.left >= o_body.left, Math.abs(o_caption.bottom - o_tick.bottom) < 1]; });`),
+            [['epoch', true, true, true], ['epoch', true, true, true]]);
+        // the cursor on a chart chooses an epoch: a line marks it, and the head says its values. beside the chart again, the last epoch is back
+        let f_o_point__epoch = (s_curve, n_epoch) => f_v_page(`let o_plot = o_test.f_el('.ml-curve[data-curve="${s_curve}"] .ml-curve-plot').getBoundingClientRect();
+            return { n_x: o_plot.left + 34 + (${n_epoch} - 1) / 4 * (280 - 34 - 9), n_y: o_plot.top + 40 };`);
+        let f_a_v_chosen = s_curve => f_v_page(`let el = o_test.f_el('.ml-curve[data-curve="${s_curve}"]');
+            return [[...el.querySelectorAll('.ml-curve-value')].map(el_value => el_value.textContent.trim()), el.querySelector('.ml-curve-epoch')?.textContent.trim() ?? '', !!el.querySelector('.ml-curve-crosshair'),
+                [...el.querySelectorAll('.ml-curve-tick text[text-anchor="middle"]')].map(el_text => el_text.textContent.trim())];`);
+        let f_move_mouse = async o_point => { await f_send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: o_point.n_x, y: o_point.n_y }); await f_v_page('await o_test.f_tick();'); };
+        assert.deepEqual(await f_a_v_chosen('loss'), [['0.333', '0.600'], '', false, ['1', '3', '5']]);
+        await f_move_mouse(await f_o_point__epoch('loss', 1));
+        assert.deepEqual([await f_a_v_chosen('loss'), await f_a_v_chosen('validation')], [[['1.000', '0.600'], '1', true, ['3', '5']], [['75.0%'], '', false, ['1', '3', '5']]]);
+        await f_move_mouse(await f_o_point__epoch('loss', 2));
+        assert.deepEqual(await f_a_v_chosen('loss'), [['0.500', '0.500'], '2', true, ['1', '3', '5']]);
+        // an epoch the training never reached: the last one it finished
+        await f_move_mouse(await f_o_point__epoch('loss', 5));
+        assert.deepEqual(await f_a_v_chosen('loss'), [['0.333', '0.600'], '3', true, ['1', '5']]);
+        await f_move_mouse(await f_o_point__epoch('validation', 1));
+        assert.deepEqual([await f_a_v_chosen('loss'), await f_a_v_chosen('validation')], [[['0.333', '0.600'], '', false, ['1', '3', '5']], [['50.0%'], '1', true, ['3', '5']]]);
+        await f_move_mouse({ n_x: 300, n_y: 500 });
+        assert.deepEqual(await f_a_v_chosen('validation'), [['75.0%'], '', false, ['1', '3', '5']]);
+        // with the keyboard on a chart the arrow keys choose the epoch; they are its own (data-key-arrow), so they jog no motor there
+        assert.deepEqual(await f_v_page(`let el = o_test.f_el('.ml-curve[data-curve="loss"] .ml-curve-plot'); el.focus();
+            await o_test.f_key('ArrowLeft', el); let a_s_value__before = [...el.closest('.ml-curve').querySelectorAll('.ml-curve-value')].map(el_value => el_value.textContent.trim());
+            await o_test.f_key('ArrowLeft', el); await o_test.f_key('ArrowLeft', el); await o_test.f_key('ArrowRight', el);
+            let a_s_value = [...el.closest('.ml-curve').querySelectorAll('.ml-curve-value')].map(el_value => el_value.textContent.trim());
+            let a_v = [a_s_value__before, a_s_value, el.hasAttribute('data-key-arrow'), el.getAttribute('role'), el.getAttribute('aria-label')];
+            el.blur(); await o_test.f_tick(); return a_v;`),
+            [['0.500', '0.500'], ['0.500', '0.500'], true, 'img', 'loss, epoch 2 of 5: training 0.500, validation 0.500. The arrow keys choose another epoch.']);
+        assert.deepEqual(await f_a_v_chosen('loss'), [['0.333', '0.600'], '', false, ['1', '3', '5']]);
+        // what a chart shows is said by the tooltip of its head
+        assert.deepEqual(await f_v_page(`return [...document.querySelectorAll('.ml-dock .ml-curve-head')].map(el => el.dataset.tooltip.split('\\n')[0]);`), ['Loss · draft', 'Validation · draft']);
+        await f_screenshot('6-tab-training-curve');
+        // the trainings that follow have three epochs again
+        await f_v_page(`await o_test.f_type('#ml-epoch', '3');`);
         // the model is named after what it was made from, the base model and the dataset, and knows both
         let a_o_model = (await f_o_request(o_server, 'GET', '/api/model', { s_token })).v_body.a_o_model;
         let o_model__trained = a_o_model.find(o => o.n_id === o_training.o_job.n_o_model_n_id);
@@ -1706,13 +1814,23 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
         // YOLOX is not validated while it trains: after the first epoch its validation is still a dash
         assert.deepEqual([o_training.a_a_s_metric[0], o_training.a_a_s_metric[3], o_training.s_percent.endsWith('% complete'), await f_o_install(), await f_s_version__yolox()],
             [['epoch', '2/3', '', ''], ['validation', '—', '', ''], true, o_install__none, ['1.2.3', '1.2.3']]);
+        // so it has one curve, its training loss: a line alone needs no name, the title of the chart says what it is. and it
+        // cannot stop early: "stop early" is still set from the training before, but not for this model, and the job was started without it
+        assert.deepEqual([await f_a_o_curve(), (await f_a_v_early_stop()).slice(0, 2), await f_v_page(`return [o_test.o_state.o_ml_config.b_early_stop, o_test.o_ml.o_job.b_early_stop];`)],
+            [[{ a_v_head: ['loss', ['', '1.000']], a_s_line: ['training::1'], a_s_tick__value: ['0.9', '1.0', '1.1'], a_s_tick__epoch: ['1', '3'] }], [false, false], [true, false]]);
         await f_v_page(`o_test.a_s_dialog.length = 0;`);
         await f_click__mouse('cancel training');
         await f_v_page(`await o_test.f_wait(() => o_test.o_ml.o_job?.s_status === 'cancelled' && o_test.o_ml.s_activity === '', 'training of YOLOX-S cancelled');`);
         assert.deepEqual([await f_v_page(`return o_test.a_s_dialog.splice(0);`), (await f_o_request(o_server, 'GET', '/api/model', { s_token })).v_body.a_o_model.length], [[s_question__cancel], 2]);
+        // what a cancelled training has drawn stays until the next one starts
+        assert.deepEqual((await f_a_o_curve()).map(o => o.a_v_head[0]), ['loss']);
         await f_v_page(`await o_test.f_click('Model');`);
         assert.deepEqual((await f_a_a_v_model()).at(-1), ['YOLOX-S', 'Megvii · 9.0 M parameters · 640 px · yolox 1.2.3', true]);
         await f_v_page(`await o_test.f_choose('RF-DETR-Nano'); o_test.a_s_dialog.length = 0;`);
+        // with a model that is validated "stop early" shows again that it is set; taken away, it stays away
+        assert.deepEqual((await f_a_v_early_stop()).slice(0, 2), [true, true]);
+        await f_v_page(`o_test.f_el('#ml-early-stop').click(); await o_test.f_tick();`);
+        assert.deepEqual([(await f_a_v_early_stop()).slice(0, 2), await f_v_page(`return o_test.o_saved.o_ml_config.b_early_stop;`)], [[false, true], false]);
         await f_check_toast('training');
 
         // ── tab Inference: a trained model is chosen here, applied to the image, and deleted ──

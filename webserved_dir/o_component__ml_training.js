@@ -5,6 +5,8 @@ import { o_component__ml_viewer } from './o_component__ml_viewer.js';
 import { o_component__ml_class_list } from './o_component__ml_class_list.js';
 import { o_component__smart_selector } from './o_component__smart_selector.js';
 import { o_component__login } from './o_component__login.js';
+import { o_component__ml_curve } from './o_component__ml_curve.js';
+import { f_a_o_point } from './ml_curve.module.js';
 import { f_s_date_time } from './smart_selector.module.js';
 import { N_CNT__FOCUS_LAYER_MAX, N_STEP__FOCUS_LAYER_MAX, f_n_cnt__focus_layer, f_n_step__focus_layer } from './ml_focus_layer.module.js';
 import {
@@ -30,6 +32,7 @@ import {
     f_export,
     f_b_job__active,
     f_o_model_base,
+    f_b_early_stop,
     f_train,
     f_cancel_train,
     f_select_model,
@@ -65,6 +68,9 @@ import {
 // "train" that says how the last training ended, and the format of the
 // export next to "export" (user test 2026-11-30: "export" was taken for
 // "capture", both were a wide button at the same place of their tab).
+// Draft as well, after the same user test: in the tab Training the curves of
+// a training, epoch by epoch (o_component__ml_curve.js), which stay until the
+// next training starts, and "stop early" next to the epochs.
 
 // below this number of images "train" asks first: a model trained with fewer is rarely a good one
 let N_CNT__IMAGE_GOOD = 20;
@@ -78,6 +84,7 @@ let o_component__ml_training = {
         ml_class_list: o_component__ml_class_list,
         smart_selector: o_component__smart_selector,
         ml_login: o_component__login,
+        ml_curve: o_component__ml_curve,
     },
     template: `
         <ml_login />
@@ -182,10 +189,14 @@ let o_component__ml_training = {
                             :f_s_detail="f_s_detail__model__new" :f_select="f_select_model__new" />
                     </div>
                     <div class="cockpit-section">
-                        <div class="cockpit-field ml-field--epoch" data-tooltip="Epochs&#10;How many times the training goes through all images.">
-                            <label for="ml-epoch">epochs</label>
-                            <input id="ml-epoch" type="number" data-control-skip min="1" max="1000" step="1" :disabled="b_job_active"
-                                v-model.number="o_state.o_ml_config.n_epoch" @change="f_on_epoch_change" />
+                        <div class="cockpit-row ml-epoch-row">
+                            <div class="cockpit-field ml-field--epoch" data-tooltip="Epochs&#10;How many times the training goes through all images.">
+                                <label for="ml-epoch">epochs</label>
+                                <input id="ml-epoch" type="number" data-control-skip min="1" max="1000" step="1" :disabled="b_job_active"
+                                    v-model.number="o_state.o_ml_config.n_epoch" @change="f_on_epoch_change" />
+                            </div>
+                            <label class="cockpit-check ml-early-stop" :class="{ disabled: b_job_active || !b_validation }" :data-tooltip="s_tooltip__early_stop">
+                                <input id="ml-early-stop" type="checkbox" data-control-skip :checked="b_early_stop" :disabled="b_job_active || !b_validation" @change="f_on_early_stop_change" /> stop early</label>
                         </div>
                     </div>
                     <div class="ml-install" role="status" v-if="b_job_installing"
@@ -200,6 +211,7 @@ let o_component__ml_training = {
                             <span class="ml-metric-trend" :class="{ good: o_metric.b_good, bad: !o_metric.b_good }" v-if="o_metric.s_trend">{{ o_metric.s_trend }}</span>
                         </div>
                     </div>
+                    <ml_curve v-for="o_curve in a_o_curve" :key="o_curve.s_title" v-bind="o_curve" />
                     <div class="cockpit-footer">
                         <div class="cockpit-status" :class="{ error: o_ml.o_job.s_status === 'error' }" role="status" v-if="s_status__job">{{ s_status__job }}</div>
                         <div class="ml-job-error" role="alert" v-if="s_error__job">{{ s_error__job }}</div>
@@ -440,10 +452,52 @@ let o_component__ml_training = {
                 o_validation,
             ];
         },
+        // the chosen base model is validated while it trains: there is a validation to stop early by
+        b_validation: function() {
+            return !!this.o_model_base && !!this.o_model_base.b_validation;
+        },
+        // "stop early" as the box shows it: never set for a model that cannot stop early
+        b_early_stop: function() {
+            return f_b_early_stop();
+        },
+        s_tooltip__early_stop: function() {
+            let o_model_base = this.o_model_base;
+            if(o_model_base && !this.b_validation) return 'Stop early · draft\n' + o_model_base.s_label + ' is not validated while it trains: nothing says when to stop.';
+            let n_epoch = o_ml.n_epoch__early_stop;
+            return 'Stop early · draft\nEnd the training before its last epoch once the validation has not got better for '
+                + (n_epoch === null ? 'some epochs' : (n_epoch === 1 ? '1 epoch' : n_epoch + ' epochs')) + '. The best model up to there is kept.'
+                + ' With few images it can end too early: the validation then often stays at 0 for the first epochs.';
+        },
+        // the curves of the training that runs, or of the one that ran last: the props of each chart
+        // (o_component__ml_curve.js). none before the first epoch is finished.
+        a_o_curve: function() {
+            let o_job = o_ml.o_job;
+            let a_o_epoch = o_job && Array.isArray(o_job.a_o_epoch) ? o_job.a_o_epoch : [];
+            if(!a_o_epoch.length) return [];
+            let a_o_series__loss = [
+                { s_name: 'training', s_label: 'training', n_slot: 1, a_o_point: f_a_o_point(a_o_epoch, 'n_loss') },
+                { s_name: 'validation', s_label: 'validation', n_slot: 2, a_o_point: f_a_o_point(a_o_epoch, 'n_loss__validation') },
+            ];
+            return [
+                { s_title: 'loss', a_o_series: a_o_series__loss, b_percent: false, b_zero: false,
+                    s_tooltip: 'Loss · draft\nHow far the model is off, epoch by epoch: on the images it learns from (training) and on images it does not learn from (validation). Lower is better.'
+                        + ' Where the training loss keeps falling while the validation loss rises, the model learns its images by heart.' },
+                // the validation is about the same images as the validation loss: the same colour
+                { s_title: 'validation', a_o_series: [{ s_name: 'validation', s_label: 'validation', n_slot: 2, a_o_point: f_a_o_point(a_o_epoch, 'n_validation') }], b_percent: true, b_zero: true,
+                    s_tooltip: 'Validation · draft\nHow well the model finds the objects on images it does not learn from (mAP at IoU 0.5), epoch by epoch. Higher is better.' },
+            ].map(function(o_curve){
+                // a kind of model that does not report a value has no line for it, and no chart without a line
+                return { ...o_curve, n_epoch__total: o_job.n_epoch__total, a_o_series: o_curve.a_o_series.filter(function(o_series){ return o_series.a_o_point.length > 0; }) };
+            }).filter(function(o_curve){ return o_curve.a_o_series.length > 0; });
+        },
         // how the last training ended; a running one shows its numbers instead
         s_status__job: function() {
             let o_job = o_ml.o_job;
             if(!o_job || this.b_job_active) return '';
+            // a training that stopped early is done before its last epoch
+            if(o_job.s_status === 'done' && o_job.b_early_stop && o_job.n_epoch < o_job.n_epoch__total){
+                return 'trained ' + o_job.s_name + ' · stopped early at epoch ' + o_job.n_epoch + '/' + o_job.n_epoch__total;
+            }
             if(o_job.s_status === 'done') return 'trained ' + o_job.s_name;
             if(o_job.s_status === 'cancelled') return 'training cancelled';
             return 'training failed';
@@ -515,6 +569,10 @@ let o_component__ml_training = {
         f_on_epoch_change: function() {
             let n_epoch = Math.round(Number(o_state.o_ml_config.n_epoch));
             o_state.o_ml_config.n_epoch = Math.min(Math.max(n_epoch || 1, 1), 1000);
+            f_save_config();
+        },
+        f_on_early_stop_change: function(o_evt) {
+            o_state.o_ml_config.b_early_stop = o_evt.target.checked;
             f_save_config();
         },
         // how the window names a base model; a name the data server does not list stands for itself

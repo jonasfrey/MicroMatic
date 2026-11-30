@@ -253,6 +253,10 @@ let o_state = reactive({
         n_id__dataset: 0,
         n_id__model: 0,
         n_epoch: 50,
+        // "stop early": a training ends before its last epoch once the validation no longer gets better.
+        // off unless it is set: with few images the validation often stays at 0 for the first epochs,
+        // and a training that waits for a better one would end before the model has learned anything.
+        b_early_stop: false,
         // the base model "train" fine-tunes; '' until the data server has listed them
         s_name__model_base: '',
         // the tab of the window that is shown: 'dataset' | 'annotation' | 'training' | 'inference'
