@@ -2633,6 +2633,10 @@ body.ml-docked :is(#webcamVideo, #webcamFrame, .filter-canvas, .auto-move-overla
 .ml-dock .btn-small.active { color: var(--accent-1); border-color: var(--accent-1); }
 .ml-dock .ml-field--epoch { width: 96px; }
 .ml-dock .ml-wide { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 32px; margin-left: 0; }
+/* the format of an export and, next to it, "export": not a wide button, so that it is not taken for "capture" */
+.ml-dock .ml-export-row { min-height: 32px; }
+.ml-dock .ml-export-format { flex: 0 0 88px; }
+.ml-dock .ml-export { flex: 1 1 0; min-width: 0; gap: 6px; }
 /* the first thing below the tabs has no line above it */
 .ml-dock .ml-section--first { margin-top: 0; padding-top: 0; border-top: 0; }
 

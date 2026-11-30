@@ -1143,6 +1143,10 @@ let f_s_url__thumbnail = function(o_image){
 
 // ─── Export ─────────────────────────────────────────────────────────
 
+// the formats an export can be asked for: [{ s_name, s_label }]. YOLO is the one the data server
+// writes (export.module.js of MicroMatic_Server), so there is nothing to tell it yet.
+let A_O_FORMAT__EXPORT = [{ s_name: 'yolo', s_label: 'YOLO' }];
+
 // counts the questions about the export: of two answers that cross, the one asked for last counts
 let n_rev__export = 0;
 
@@ -1339,6 +1343,7 @@ export {
     f_delete_image,
     f_load_thumbnail,
     f_s_url__thumbnail,
+    A_O_FORMAT__EXPORT,
     f_export,
     f_b_job__active,
     f_o_model_base,

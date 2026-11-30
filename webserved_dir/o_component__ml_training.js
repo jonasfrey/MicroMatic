@@ -26,6 +26,7 @@ import {
     f_capture,
     f_open_image,
     f_s_url__thumbnail,
+    A_O_FORMAT__EXPORT,
     f_export,
     f_b_job__active,
     f_o_model_base,
@@ -43,7 +44,7 @@ import {
 //
 // Layout after the drawing 2026-11-29-pda_ui_mockup_ml_training_v2: the window
 // has tabs, one for each step.
-//   Dataset     the dataset, its classes with the keys 1-9, export with its size
+//   Dataset     the dataset, its classes with the keys 1-9, export with its format and its size
 //   Annotation  the image captured last and how many there are, the classes,
 //               the focus layers (how many, steps between them, preview), capture
 //   Training    the model that is trained, epochs, train. while a training runs:
@@ -60,8 +61,10 @@ import {
 // (o_component__hardware.js), who is logged in at its right end; the login
 // screen is o_component__login.js.
 // Draft, not in a drawing: the message in the middle of the image while the
-// focus layers are visited or a detection is running, and the line below
-// "train" that says how the last training ended.
+// focus layers are visited or a detection is running, the line below
+// "train" that says how the last training ended, and the format of the
+// export next to "export" (user test 2026-11-30: "export" was taken for
+// "capture", both were a wide button at the same place of their tab).
 
 // below this number of images "train" asks first: a model trained with fewer is rarely a good one
 let N_CNT__IMAGE_GOOD = 20;
@@ -122,8 +125,14 @@ let o_component__ml_training = {
                     </div>
                     <ml_class_list v-if="o_dataset" />
                     <div class="cockpit-footer" v-if="o_dataset">
-                        <button class="btn-small ml-wide" @click="f_export" :disabled="o_ml.s_activity !== ''" aria-label="export"
-                            :data-tooltip="s_tooltip__export"><ui_icon s_name="download" /> export<template v-if="s_byte__export"> ({{ s_byte__export }})</template></button>
+                        <div class="cockpit-row ml-export-row">
+                            <select class="ml-export-format" data-control-skip v-model="s_format__export" :disabled="o_ml.s_activity !== ''" aria-label="Export format"
+                                data-tooltip="Export format · draft&#10;How the images and their boxes are written into the export.">
+                                <option v-for="o_format in A_O_FORMAT__EXPORT" :key="o_format.s_name" :value="o_format.s_name">{{ o_format.s_label }}</option>
+                            </select>
+                            <button class="btn-small ml-export" @click="f_export" :disabled="o_ml.s_activity !== ''" aria-label="export"
+                                :data-tooltip="s_tooltip__export"><ui_icon s_name="download" /> export<template v-if="s_byte__export"> ({{ s_byte__export }})</template></button>
+                        </div>
                     </div>
                 </template>
 
@@ -246,6 +255,9 @@ let o_component__ml_training = {
             N_CNT__FOCUS_LAYER_MAX: N_CNT__FOCUS_LAYER_MAX,
             N_STEP__FOCUS_LAYER_MAX: N_STEP__FOCUS_LAYER_MAX,
             a_o_field__name: [{ s_key: 's_name', s_label: 'name', n_len__max: 100 }],
+            A_O_FORMAT__EXPORT: A_O_FORMAT__EXPORT,
+            // s_name of the format "export" is asked for
+            s_format__export: A_O_FORMAT__EXPORT[0].s_name,
         };
     },
     computed: {
@@ -287,7 +299,9 @@ let o_component__ml_training = {
         },
         s_tooltip__export: function() {
             let o_export = o_ml.o_export;
-            return 'Export\nDownload the images of the dataset with their boxes in YOLO format (tar)'
+            let s_format__export = this.s_format__export;
+            let o_format = A_O_FORMAT__EXPORT.find(function(o){ return o.s_name === s_format__export; });
+            return 'Export\nDownload the images of the dataset with their boxes in ' + o_format.s_label + ' format (tar)'
                 + (o_export ? ': ' + o_export.n_cnt__image + (o_export.n_cnt__image === 1 ? ' image.' : ' images.') : '.');
         },
         b_capture_blocked: function() {

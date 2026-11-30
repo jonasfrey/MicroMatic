@@ -3,6 +3,11 @@
 What changed in the app, newest first. Before 2026-10-25 the entries are taken
 from commit messages; commits titled only "updates" are not listed (see `git log`).
 
+## 2026-11-30
+
+**The format of an export is chosen next to "export"** (draft, not drawn)
+- User test 3: in the tab Dataset "export" was clicked in place of "capture". Both were a wide button at the same place of their tab. "export" now shares its row with a list of the export formats; YOLO is the only one so far.
+
 ## 2026-11-29
 
 **The app server answers this computer only**
