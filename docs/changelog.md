@@ -5,6 +5,9 @@ from commit messages; commits titled only "updates" are not listed (see `git log
 
 ## 2026-11-30
 
+**A stored image is left with "done"** (draft: the drawing has ×)
+- User test 3: with × in the corner of the frame of a stored image it was not clear that the boxes are saved. The head of the frame now ends with "done" and a check mark; its tooltip says that the boxes are saved. "done" brings the live image back, as × did.
+
 **The format of an export is chosen next to "export"** (draft, not drawn)
 - User test 3: in the tab Dataset "export" was clicked in place of "capture". Both were a wide button at the same place of their tab. "export" now shares its row with a list of the export formats; YOLO is the only one so far.
 
