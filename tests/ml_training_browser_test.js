@@ -749,6 +749,12 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
             return o_export;
         };
         await f_check_export(0, 'a new dataset');
+        // the format of the export is chosen next to "export": YOLO, the one there is. "export" does not fill the width
+        // of the window, as "capture" does at the same place of the tab Annotation: the two were taken for each other.
+        assert.deepEqual(await f_v_page(`let el = o_test.f_el('.ml-dock select[aria-label="Export format"]');
+            let o_format = el.getBoundingClientRect(), o_export = o_test.f_el_button('export').getBoundingClientRect(), o_body = o_test.f_el('.ml-dock-body').getBoundingClientRect();
+            return [el.value, [...el.options].map(el => el.textContent.trim()), o_format.top === o_export.top && o_format.height === o_export.height,
+                o_format.right < o_export.left, o_export.width < o_body.width * 0.75];`), ['yolo', ['YOLO'], true, true, true]);
 
         // ── classes ──
         for(let s_name of ['ceratium', 'Luftblase']){
