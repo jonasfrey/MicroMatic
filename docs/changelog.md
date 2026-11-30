@@ -5,6 +5,9 @@ from commit messages; commits titled only "updates" are not listed (see `git log
 
 ## 2026-11-30
 
+**Every class says how many boxes it has** (draft, not drawn)
+- User test 3: a number per class was asked for, to see how many annotations there are. The row of a class shows, at the right of its name, how many boxes the class has on the images of the dataset. A box counts as soon as it is drawn.
+
 **A stored image is left with "done"** (draft: the drawing has ×)
 - User test 3: with × in the corner of the frame of a stored image it was not clear that the boxes are saved. The head of the frame now ends with "done" and a check mark; its tooltip says that the boxes are saved. "done" brings the live image back, as × did.
 

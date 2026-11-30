@@ -2676,6 +2676,8 @@ body.ml-docked :is(#webcamVideo, #webcamFrame, .filter-canvas, .auto-move-overla
 .ml-class-color::-webkit-color-swatch-wrapper { padding: 0; }
 .ml-class-color::-webkit-color-swatch { border: 1px solid var(--border); border-radius: var(--radius); }
 .ml-dock input.ml-class-name { flex: 1 1 0; min-width: 0; }
+/* how many boxes the class has: the numbers stand below each other, flush right */
+.ml-class-count { flex: 0 0 auto; min-width: 3ch; text-align: right; font: 0.66rem var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text); }
 .ml-class .cockpit-icon-button { width: 22px; height: 22px; }
 .ml-class-order { cursor: grab; touch-action: none; }
 .ml-class.moving .ml-class-order { cursor: grabbing; color: var(--text); border-color: var(--text); }
