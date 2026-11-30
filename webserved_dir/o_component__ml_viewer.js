@@ -22,14 +22,16 @@ import { f_o_place__focus_group } from './ml_focus_layer.module.js';
 // 2026-11-29-pda_ui_ml_training_captured_image: it must never be taken for the
 // live image, so it has a frame of its own that lies on the live image, with a
 // head that says which image it is (name as in the export, date, its place
-// among the images of the dataset) and a close button that brings the live
-// image back. At the right all images of the dataset, newest last, each with
+// among the images of the dataset) and a button that brings the live image
+// back. At the right all images of the dataset, newest last, each with
 // its boxes; a click opens it.
 // The image itself with its boxes is o_component__ml_stage.js, which lies in
 // the frame.
 // Draft, not in the drawing: the place of an image in its focus group with the
 // two buttons that jump from capture to capture, the number of boxes with the
-// state of saving, and the question before an image is left without a box.
+// state of saving, the question before an image is left without a box, and
+// "done" with a check mark where the drawing has the close button × (user
+// test 2026-11-30: with × it was not clear that the boxes are saved).
 
 // a thumbnail is fetched when its tile scrolls into view, not for the whole dataset at once
 let o_observer = null;
@@ -75,7 +77,7 @@ let o_component__ml_viewer = {
             <div class="ml-viewer-backdrop" v-if="b_open"></div>
             <section class="ml-viewer" v-if="b_open" aria-label="Stored image">
                 <div class="ml-viewer-head">
-                    <span class="ml-viewer-name" data-tooltip="Stored image&#10;Its name in an export. This is not the live image: close it to see the live image again."><ui_icon s_name="image" />{{ o_ml.o_image.n_id }}.png</span>
+                    <span class="ml-viewer-name" data-tooltip="Stored image&#10;Its name in an export. This is not the live image: &quot;done&quot; brings the live image back."><ui_icon s_name="image" />{{ o_ml.o_image.n_id }}.png</span>
                     <span class="cockpit-readout dim">{{ s_date }}</span>
                     <span class="ml-viewer-focus" v-if="o_place" data-tooltip="Focus group · draft&#10;This image is one of several focus layers of one capture. A new box is created on all of them, a change or a removal stays with this image.">focus {{ o_place.n_idx + 1 }}/{{ o_place.n_cnt }}</span>
                     <span class="cockpit-status ml-viewer-status" :class="{ running: o_ml.s_status__save === 'saving', error: o_ml.s_status__save === 'error' }" role="status">{{ s_status }}</span>
@@ -89,7 +91,8 @@ let o_component__ml_viewer = {
                         <button class="cockpit-icon-button ml-viewer-flip" v-if="b_focus_group" @click="f_step_capture(1)" :disabled="b_busy || !b_capture__after" aria-label="Next capture"
                             data-tooltip="Next capture · draft&#10;Skips the other focus layers of a capture."><ui_icon s_name="rewind" /></button>
                     </div>
-                    <button class="panel-close" @click="f_close_image" :disabled="b_busy" aria-label="Close image" data-tooltip="Close&#10;Back to the live image.">&times;</button>
+                    <button class="btn-small ml-viewer-done" @click="f_close_image" :disabled="b_busy" aria-label="done"
+                        data-tooltip="Done · draft&#10;The boxes of this image are saved. Back to the live image."><ui_icon s_name="check" /> done</button>
                 </div>
                 <div ref="el_strip" class="ml-viewer-strip cockpit-list" role="group" aria-label="Images of the dataset">
                     <div class="ml-viewer-item" v-for="o_image in o_ml.a_o_image" :key="o_image.n_id" :data-id="o_image.n_id"

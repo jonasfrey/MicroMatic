@@ -2991,6 +2991,9 @@ body.axis-calibrating .mouse-jog-overlay { visibility: hidden; }
 .ml-viewer-focus { padding: 2px 7px; border: 1px solid var(--border); border-radius: var(--radius); font: 0.64rem var(--font-mono); color: var(--accent-2); white-space: nowrap; }
 .ml-viewer-status { flex: 0 1 auto; white-space: nowrap; }
 .ml-viewer-head .btn-small { margin: 0; padding: 3px 10px; }
+/* "done" leaves the image: a check mark and a word, as bright as the name of the image */
+.ml-viewer-head .ml-viewer-done { display: inline-flex; align-items: center; gap: 5px; min-height: 26px; color: var(--text); }
+.ml-viewer-done .ui-icon { width: 14px; height: 14px; flex-basis: 14px; }
 .ml-viewer-pager { display: flex; align-items: center; gap: 5px; margin-left: auto; }
 .ml-viewer-pager .cockpit-readout { min-width: 6ch; text-align: center; color: var(--text); }
 .ml-viewer-previous .ui-icon { transform: rotate(90deg); }

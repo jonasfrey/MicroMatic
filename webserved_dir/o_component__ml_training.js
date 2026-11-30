@@ -321,7 +321,7 @@ let o_component__ml_training = {
         s_reason__preview: function() {
             if(o_ml.s_activity !== '') return 'Wait until "' + o_ml.s_activity + '" has finished.';
             if(this.n_cnt__focus_layer < 2) return 'With one layer the image is taken where the focus is.';
-            if(o_ml.o_image) return 'A stored image is shown. Close it first to see the live image.';
+            if(o_ml.o_image) return 'A stored image is shown. Click "done" first to see the live image.';
             if(f_n_step__focus() === null) return 'Focus layers need the Z motor. Connect the microcontroller.';
             return '';
         },

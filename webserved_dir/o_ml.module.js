@@ -209,7 +209,7 @@ let f_o_metadata__now = function(){
 // µm per px and px per step are no reason: an image is stored without the values that are not measured
 let f_a_s_reason__capture = function(){
     let a_s_reason = [];
-    if(o_ml.o_image) a_s_reason.push('A stored image is shown. Close it first: an image is taken from the live image.');
+    if(o_ml.o_image) a_s_reason.push('A stored image is shown. Click "done" first: an image is taken from the live image.');
     if(!o_ml.o_person) a_s_reason.push('Log in first.');
     if(!f_o_dataset__current()) a_s_reason.push('Select or create a dataset.');
     if(!o_state.b_streaming__webcam) a_s_reason.push('Select a camera in the top bar.');
@@ -1083,7 +1083,7 @@ let f_step_capture = async function(n_step){
     if(o_image) await f_open_image(o_image);
 };
 
-// the close button of a stored image: back to the live image
+// "done" of a stored image: back to the live image
 let f_close_image = async function(){
     await f_leave_image(f_close_still);
 };

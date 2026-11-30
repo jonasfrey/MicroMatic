@@ -1038,32 +1038,37 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
         assert.equal(await f_s_card(), 'images1/1');
         // while it is shown no image is taken, and the button says why
         assert.deepEqual(await f_v_page(`let el = o_test.f_el_button('capture'); return [el.disabled, el.dataset.tooltip];`),
-            [true, 'Capture\nA stored image is shown. Close it first: an image is taken from the live image.']);
-        // gone with the boxes on the live image: "done", "live", the focus points set one by one, the window "Images"
-        assert.deepEqual(await f_v_page(`return ['done', 'live', 'Focus points', 'Close images'].filter(s => o_test.f_el_button(s)).concat(['.ml-library', '.ml-focus', '.ml-image-action'].filter(s => document.querySelector(s)));`), []);
+            [true, 'Capture\nA stored image is shown. Click "done" first: an image is taken from the live image.']);
+        // gone with the boxes on the live image: "live", the focus points set one by one, the window "Images"
+        assert.deepEqual(await f_v_page(`return ['live', 'Focus points', 'Close images'].filter(s => o_test.f_el_button(s)).concat(['.ml-library', '.ml-focus', '.ml-image-action'].filter(s => document.querySelector(s)));`), []);
+        // the frame is left with "done" and its check mark, the last thing in its head, and no longer with ×:
+        // it says that the boxes are saved
+        assert.deepEqual(await f_v_page(`let el = o_test.f_el_button('done'); let el_head = o_test.f_el('.ml-viewer-head');
+            return [el.textContent.trim(), !!el.querySelector('.ui-icon'), el.dataset.tooltip, el_head.lastElementChild === el, !!el_head.querySelector('.panel-close')];`),
+            ['done', true, 'Done · draft\nThe boxes of this image are saved. Back to the live image.', true, false]);
         await f_screenshot('3-viewer');
 
         // ── whoever leaves a freshly captured image without a box is asked whether that is meant ──
         let f_a_v_ask = () => f_v_page(`let el = o_test.f_el('.ml-ask');
             return el ? [el.querySelector('p').textContent.trim(), el.getAttribute('role'), document.activeElement.getAttribute('aria-label'), [...el.querySelectorAll('button')].map(el => el.textContent.trim())] : null;`);
         let a_v_ask = ['Do you really want this image without annotations?', 'alertdialog', 'annotate', ['annotate', 'keep']];
-        await f_click__mouse('Close image');
+        await f_click__mouse('done');
         assert.deepEqual(await f_a_v_ask(), a_v_ask);
         await f_screenshot('3-question');
         // "annotate" goes back to the image
         await f_click__mouse('annotate');
         assert.deepEqual([await f_a_v_ask(), await f_a_v_stage()], [null, [true, 1, true, true, true]]);
         // the image was not left: the next try asks again. Escape answers "annotate", and so does a press beside the question
-        await f_click__mouse('Close image');
+        await f_click__mouse('done');
         assert.deepEqual(await f_a_v_ask(), a_v_ask);
         await f_v_page(`await o_test.f_key('Escape', document.activeElement);`);
         assert.deepEqual([await f_a_v_ask(), await f_a_v_stage()], [null, [true, 1, true, true, true]]);
-        await f_click__mouse('Close image');
+        await f_click__mouse('done');
         assert.deepEqual(await f_a_v_ask(), a_v_ask);
         await f_click__point({ n_x: 30, n_y: 880 });
         assert.deepEqual([await f_a_v_ask(), await f_a_v_stage()], [null, [true, 1, true, true, true]]);
-        // "keep": the image stays in the dataset without a box, an example without objects. × then does what it says: the live image is back
-        await f_click__mouse('Close image');
+        // "keep": the image stays in the dataset without a box, an example without objects. "done" then does what it says: the live image is back
+        await f_click__mouse('done');
         await f_click__mouse('keep');
         await f_v_page(`await o_test.f_wait(() => !o_test.o_ml.b_still && o_test.o_ml.s_activity === '', 'live image again');`);
         assert.deepEqual([await f_a_v_ask(), await f_a_v_stage(), await f_v_page(`return !!o_test.f_el('.ml-viewer-backdrop');`)], [null, [false, 0, false, false, false], false]);
@@ -1073,7 +1078,7 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
         // asked once for a capture: opened again from the card of the window and closed again, nobody is asked
         await f_click__mouse('Images');
         await f_v_page(`await o_test.f_wait(() => o_test.o_ml.o_image?.n_id === 1 && o_test.o_ml.s_activity === '' && o_test.f_el('.ml-still'), 'the image captured last opens');`);
-        await f_click__mouse('Close image');
+        await f_click__mouse('done');
         assert.equal(await f_a_v_ask(), null);
         await f_v_page(`await o_test.f_wait(() => !o_test.o_ml.b_still && o_test.o_ml.s_activity === '', 'closed without a question');`);
 
@@ -1102,7 +1107,7 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
         assert.deepEqual([await f_a_v_ask(), (await f_o_head()).s_place, (await f_o_head()).a_s_pager], [null, '1/2', ['Next image']]);
         // every image is the stored one, not the one before it: the fake camera numbers its frames
         assert.deepEqual(await f_v_page(`let el = o_test.f_el('.ml-still'); await el.decode(); return [el.naturalWidth, el.naturalHeight];`), [640, 480]);
-        await f_click__mouse('Close image');
+        await f_click__mouse('done');
         await f_v_page(`await o_test.f_wait(() => !o_test.o_ml.b_still && o_test.o_ml.s_activity === '', 'closed');`);
 
         // ── boxes are drawn on the stored image: two dashed lines follow the cursor, with the class the next box gets ──
@@ -1226,7 +1231,7 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
         assert.deepEqual([f_a_a_n_bbox((await f_o_image__server(3)).a_o_bbox), (await f_o_head()).s_status, await f_a_s_item()], [[[2, 0.45, 0.525, 0.3, 0.35]], '1 box · saved', ['1:0:0', '2:0:0', '3:1:1*']]);
 
         // ── the boxes belong to their image: closed, opened again and paged, they are there. an image that has a box is left without a question ──
-        await f_click__mouse('Close image');
+        await f_click__mouse('done');
         await f_v_page(`await o_test.f_wait(() => !o_test.o_ml.b_still && o_test.o_ml.s_activity === '', 'closed');`);
         assert.deepEqual([await f_a_v_ask(), await f_a_v_stage(), await f_v_page(`return o_test.o_ml.a_o_bbox.length;`)], [null, [false, 0, false, false, false], 0]);
         await f_click__mouse('Images');
@@ -1291,7 +1296,7 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
             [['Delete the image 1.png and its 0 boxes?'], ['2:1:1', '3:1:1*'], '2/2', ['Previous image'], 'images2/2', [2, 3]]);
 
         // ── focus layers: how many, and the motor steps between two of them. an entry that cannot be used falls back to one that can, and is remembered ──
-        await f_click__mouse('Close image');
+        await f_click__mouse('done');
         await f_v_page(`await o_test.f_wait(() => !o_test.o_ml.b_still && o_test.o_ml.s_activity === '', 'closed');`);
         // [what the field shows, what the window works with, what the settings keep]
         let f_a_v_focus = s_name => f_v_page(`let s_key = ${JSON.stringify(s_name === 'count' ? 'n_cnt__focus_layer' : 'n_step__focus_layer')};
@@ -1360,10 +1365,10 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
             { s_name: '5.png', s_date: f_s_date_time(a_o_image[3].n_ts_ms__created), s_focus: 'focus 2/3', s_status: '0 boxes', s_place: '4/5', a_s_pager: ['Previous capture', 'Previous image', 'Next image'] },
             ['2:1:1', '3:1:1', '4:0:0', '5:0:0*', '6:0:0'], 'images5/5', true]);
         // the preview shows on the live image, which the frame covers
-        assert.deepEqual(await f_v_page(`let el = o_test.f_el_button('preview'); return [el.disabled, el.dataset.tooltip];`), [true, 'Preview\nA stored image is shown. Close it first to see the live image.']);
+        assert.deepEqual(await f_v_page(`let el = o_test.f_el_button('preview'); return [el.disabled, el.dataset.tooltip];`), [true, 'Preview\nA stored image is shown. Click "done" first to see the live image.']);
         // the question before such a capture is left without a box is about all its images, also on the way to another layer
         let a_v_ask__group = ['Do you really want these 3 images without annotations?', 'alertdialog', 'annotate', ['annotate', 'keep']];
-        await f_click__mouse('Close image');
+        await f_click__mouse('done');
         assert.deepEqual(await f_a_v_ask(), a_v_ask__group);
         await f_click__mouse('annotate');
         await f_click__mouse('Next image');
@@ -1425,7 +1430,7 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
         await f_click__mouse('Previous image');
         await f_v_page(`await o_test.f_wait(() => o_test.o_ml.o_image?.n_id === 4 && o_test.o_ml.s_activity === '', 'the first layer');`);
         assert.deepEqual(await f_a_v_place(), ['4.png', 'focus 1/3', '3/5', ['Previous capture', 'Previous image', 'Next image']]);
-        await f_click__mouse('Close image');
+        await f_click__mouse('done');
         await f_v_page(`await o_test.f_wait(() => !o_test.o_ml.b_still && o_test.o_ml.s_activity === '', 'closed');`);
 
         // ── "cancel" while the images are taken keeps none of them ──
@@ -1857,7 +1862,7 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
         await f_v_page(`await o_test.f_click('detect objects'); await o_test.f_wait(() => o_test.f_el('.ml-prediction') && o_test.o_ml.s_activity === '', 'prediction on the stored image again');`);
         // a prediction is shown and never stored: the image has the box it had. with the frame it goes
         assert.deepEqual(f_a_a_n_bbox((await f_o_image__server(6)).a_o_bbox), [a_n_bbox__moved]);
-        await f_click__mouse('Close image');
+        await f_click__mouse('done');
         await f_v_page(`await o_test.f_wait(() => !o_test.o_ml.b_still && o_test.o_ml.s_activity === '', 'closed');`);
         assert.deepEqual([await f_a_v_prediction(), await f_a_v_stage()], [[0, false, '', ''], [false, 0, false, false, false]]);
 
@@ -1944,7 +1949,7 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
         // opened again, the window shows the stored image it showed
         await f_v_page(`o_test.o_state.o_panel_visibility.ml_training = true; await o_test.f_wait(() => o_test.f_el('.ml-still'), 'the frame again');`);
         assert.deepEqual([await f_a_v_stage(), await f_a_n_rect('.ml-view'), (await f_o_head()).s_name], [[true, o_image__unmeasured.n_id, true, true, true], [69, 111, 1027, 770], o_image__unmeasured.n_id + '.png']);
-        await f_click__mouse('Close image');
+        await f_click__mouse('done');
         assert.deepEqual(await f_a_v_ask(), a_v_ask);
         await f_click__mouse('keep');
         await f_v_page(`await o_test.f_wait(() => !o_test.o_ml.b_still && o_test.o_ml.s_activity === '', 'live image again');`);
@@ -2038,7 +2043,7 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
         await f_click__mouse('Next image');
         await f_v_page(`await o_test.f_wait(() => o_test.o_ml.o_image?.n_id === ${a_n_id__image__diatom[1]} && o_test.o_ml.s_activity === '', 'the second image');`);
         assert.deepEqual([await f_a_v_strip(), await f_a_v_place()], [[20, true, true, true], [a_n_id__image__diatom[1] + '.png', '', '2/20', ['Previous image', 'Next image']]]);
-        await f_click__mouse('Close image');
+        await f_click__mouse('done');
         await f_v_page(`await o_test.f_wait(() => !o_test.o_ml.b_still && o_test.o_ml.s_activity === '', 'closed');`);
         assert.equal(await f_a_v_ask(), null);
 
@@ -2081,7 +2086,7 @@ Deno.test('ML Training window: from login to a trained model', { ignore: !o_chec
         await f_click__mouse('Delete box 1');
         await f_wait_saved();
         assert.deepEqual([(await f_o_head()).s_status, await f_v_page(`o_test.o_ml.s_error = ''; return !!o_test.f_el_button('retry');`)], ['0 boxes · saved', false]);
-        await f_click__mouse('Close image');
+        await f_click__mouse('done');
         await f_v_page(`await o_test.f_wait(() => !o_test.o_ml.b_still && o_test.o_ml.s_activity === '', 'closed');`);
 
         // ── a dataset is deleted in the list, after its name is typed; a wrong name deletes nothing ──
