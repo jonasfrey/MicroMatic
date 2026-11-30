@@ -1,6 +1,6 @@
 import { o_state, f_save_setting__debounced, f_send_esp_stop_all, f_toggle_mouse_jog } from './index.js';
 import { o_actions, o_action_ui, f_action } from './o_actions.js';
-import { f_s_binding, f_s_key, f_o_keymap__migrated } from './actions.module.js';
+import { f_s_binding, f_s_key, f_o_keymap__migrated, f_b_key_arrow__claimed } from './actions.module.js';
 import { f_o_capture__frame } from './o_capture.module.js';
 import { f_a_control_results, f_reveal_control } from './control_catalog.module.js';
 let o_component__actions = {
@@ -71,6 +71,8 @@ let o_component__actions = {
             if(e.isComposing) return;
             let s = f_s_key(e.key);
             if(e.type === 'keyup') { this.o_key.delete(s); this.o_key_record.delete(s); }
+            // an arrow key that an element uses itself (an open list, the order of the classes) is no input of an action
+            else if(f_b_key_arrow__claimed(e)) this.o_key.delete(s);
             else if(!e.repeat) this.o_key.add(s);
             for(let [s, b] of [['Ctrl', e.ctrlKey], ['Alt', e.altKey], ['Shift', e.shiftKey], ['Meta', e.metaKey]]) { if(b) this.o_key.add(s); else this.o_key.delete(s); }
             if(this.o_action_ui.open) {

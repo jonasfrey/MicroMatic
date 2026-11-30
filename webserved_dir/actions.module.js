@@ -1,6 +1,14 @@
 // Framework-independent action registry and input evaluator. Bindings are held chords,
 // never sequences. A keymap is versioned JSON; callbacks never enter that document.
 let f_s_key = s => ({ ' ': 'Space', Control: 'Ctrl', OS: 'Meta' }[s] || (s.length === 1 ? s.toUpperCase() : s));
+// The arrow keys jog X and Y next to W A S D (o_component__jog.js): key of the jog action -> its arrow key.
+// The third motor has no arrow key: it stays on Q and E.
+let O_S_KEY__ARROW__JOG = { a: 'ArrowLeft', d: 'ArrowRight', w: 'ArrowUp', s: 'ArrowDown' };
+// An element that uses the arrow keys itself says so with data-key-arrow: an arrow key pressed inside it
+// belongs to it and is no input of an action. With data-key-arrow="page" the arrow keys of the whole page
+// belong to it for as long as it is there (an open list).
+let f_b_key_arrow__claimed = o_evt => Object.values(O_S_KEY__ARROW__JOG).includes(o_evt.key)
+    && (!!o_evt.target?.closest?.('[data-key-arrow]') || !!o_evt.target?.ownerDocument?.querySelector('[data-key-arrow="page"]'));
 let f_o_binding = o => {
     if(!o || !['keyboard', 'button', 'axis'].includes(o.source)) throw Error('Invalid input source');
     if(o.source === 'keyboard') {
@@ -96,9 +104,10 @@ let f_o_action_system = function(f_error = console.error) {
             }
         }
     };
-    let f_export = () => ({ version: 1, actions: structuredClone(o_config) });
+    // version 2: written since the arrow keys jog X and Y. a version 1 keymap is from before (f_o_keymap__migrated).
+    let f_export = () => ({ version: 2, actions: structuredClone(o_config) });
     let f_import = o => {
-        if(o?.version !== 1 || !o.actions || typeof o.actions !== 'object') throw Error('Expected keymap version 1');
+        if(![1, 2].includes(o?.version) || !o.actions || typeof o.actions !== 'object') throw Error('Expected keymap version 1 or 2');
         let o_next = structuredClone(o_config);
         for(let [s, c] of Object.entries(o.actions)) {
             let a = a_o_action.find(a => a.id === s);
@@ -114,14 +123,28 @@ let f_o_action_system = function(f_error = console.error) {
         f_context: a => { f_release(); o_context = new Set(['global', ...a]); },
     };
 };
+// Brings a stored keymap up to date.
+// A version 1 keymap was stored before the arrow keys jogged X and Y: a jog action that still has its
+// letter alone gains its arrow key, unless another action owns that key, and the keymap becomes version 2.
+// A version 2 keymap keeps its jog keys as they are: whoever took an arrow key away there meant it.
 // Add the palette shortcut only to untouched defaults. Keep custom profiles and
 // existing ownership of either shortcut intact.
 let f_o_keymap__migrated = o_keymap => {
     let o = structuredClone(o_keymap);
-    if(o?.version === 1 && o.actions) { for(let s_id of ['panel.backlash', 'panel.calibration', 'stitch.capture', 'stitch.run']) delete o.actions[s_id]; }
-    let a_binding = o?.actions?.['actions.search']?.bindings;
-    if(o?.version !== 1 || !Array.isArray(a_binding) || a_binding.length !== 2) return o;
+    if(![1, 2].includes(o?.version) || !o.actions) return o;
+    for(let s_id of ['panel.backlash', 'panel.calibration', 'stitch.capture', 'stitch.run']) delete o.actions[s_id];
     let f_b_key = (b, a_key) => b.source === 'keyboard' && JSON.stringify(f_o_binding(b).keys) === JSON.stringify(a_key);
+    if(o.version === 1) {
+        for(let [s_key, s_key__arrow] of Object.entries(O_S_KEY__ARROW__JOG)) {
+            let a_binding__jog = o.actions['motion.key.' + s_key]?.bindings;
+            if(!Array.isArray(a_binding__jog) || a_binding__jog.length !== 1 || !f_b_key(a_binding__jog[0], [f_s_key(s_key)])) continue;
+            if(Object.values(o.actions).some(c => c.bindings?.some(b => f_b_key(b, [s_key__arrow])))) continue;
+            a_binding__jog.push({ source: 'keyboard', keys: [s_key__arrow] });
+        }
+        o.version = 2;
+    }
+    let a_binding = o.actions['actions.search']?.bindings;
+    if(!Array.isArray(a_binding) || a_binding.length !== 2) return o;
     if(!a_binding.some(b => f_b_key(b, ['F3']))) return o;
     const oldSearch = a_binding.some(b => f_b_key(b, ['Ctrl', 'F']));
     const paletteSearch = a_binding.some(b => f_b_key(b, ['Ctrl', 'P', 'Shift']));
@@ -131,4 +154,4 @@ let f_o_keymap__migrated = o_keymap => {
     o.actions['actions.search'].bindings = [{ source: 'keyboard', keys: ['Ctrl', 'Shift', 'P'] }, { source: 'keyboard', keys: ['Ctrl', 'F'] }, { source: 'keyboard', keys: ['F3'] }];
     return o;
 };
-export { f_o_action_system, f_o_binding, f_s_binding, f_s_key, f_o_keymap__migrated };
+export { f_o_action_system, f_o_binding, f_s_binding, f_s_key, f_o_keymap__migrated, O_S_KEY__ARROW__JOG, f_b_key_arrow__claimed };

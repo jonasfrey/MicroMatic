@@ -19,13 +19,15 @@ let s_test = `
     import { createApp, nextTick } from './lib/vue.esm-browser.js';
     import { o_component__motor_readout } from './o_component__motor_readout.js';
     import { o_actions, o_action_ui } from './o_actions.js';
+    import { O_S_KEY__ARROW__JOG } from './actions.module.js';
     import { o_state } from './index.js';
     let f_check = (b_ok, s_what) => { if(!b_ok) throw new Error(s_what); };
     let f_tick = async () => { await nextTick(); await new Promise(f_resolve => setTimeout(f_resolve, 20)); };
     let a_s_error = [];
     try {
-        // in the application the jog registers these actions
-        for(let s_key of ['q', 'w', 'e', 'a', 's', 'd']) o_actions.f_register({ id: 'motion.key.' + s_key, name: s_key, bindings: [{ source: 'keyboard', keys: [s_key] }], invoke() {} });
+        // in the application the jog registers these actions: a letter each, X and Y with their arrow key as well
+        for(let s_key of ['q', 'w', 'e', 'a', 's', 'd']) o_actions.f_register({ id: 'motion.key.' + s_key, name: s_key, invoke() {},
+            bindings: [s_key, O_S_KEY__ARROW__JOG[s_key]].filter(Boolean).map(s => ({ source: 'keyboard', keys: [s] })) });
         let o_app = createApp(o_component__motor_readout);
         o_app.config.warnHandler = s_message => a_s_error.push('warn: ' + s_message);
         o_app.config.errorHandler = o_error => a_s_error.push('error: ' + (o_error.stack || o_error));
@@ -77,6 +79,28 @@ let s_test = `
         f_check(f_s_lit() === '', 'no jog key while the search is open');
         o_action_ui.open = false; await f_key('keyup', 's');
 
+        // X and Y have an arrow key as well: it lights the same cap, and the caps show the kind of key that was pressed last
+        let s_tooltip = document.querySelector('.motor-key-grid').dataset.tooltip;
+        f_check(s_tooltip.includes('A D or ← →: X · W S or ↑ ↓: Y · Q E: Z (focus)'), 'the tooltip names both kinds of keys: ' + s_tooltip);
+        await f_key('keydown', 'ArrowLeft');
+        f_check(f_s_lit() === 'a' && f_s_cap() === 'Q↑E←↓→', 'an arrow key is held: ' + f_s_lit() + ' ' + f_s_cap());
+        await f_key('keydown', 'ArrowUp');
+        f_check(f_s_lit() === 'wa', 'two arrow keys: ' + f_s_lit());
+        await f_key('keyup', 'ArrowLeft'); await f_key('keyup', 'ArrowUp');
+        f_check(f_s_lit() === '' && f_s_cap() === 'Q↑E←↓→', 'the arrows stay after the release: ' + f_s_cap());
+        // Q and E go with the arrows as with the letters: they do not bring the letters back
+        await f_key('keydown', 'q');
+        f_check(f_s_lit() === 'q' && f_s_cap() === 'Q↑E←↓→', 'Q with the arrows: ' + f_s_lit() + ' ' + f_s_cap());
+        await f_key('keyup', 'q');
+        // an arrow key that an element uses itself is no jog key
+        let el_own = document.querySelector('#own');
+        await f_key('keydown', 'ArrowUp', {}, el_own);
+        f_check(f_s_lit() === '', 'an arrow key of an element lights nothing: ' + f_s_lit());
+        await f_key('keyup', 'ArrowUp', {}, el_own);
+        await f_key('keydown', 'w', {}, el_own);
+        f_check(f_s_lit() === 'w' && f_s_cap() === 'QWEASD', 'a letter jogs there, and the caps show the letters again: ' + f_s_lit() + ' ' + f_s_cap());
+        await f_key('keyup', 'w', {}, el_own);
+
         // connected: the positions of the axes, in whole steps
         o_state.b_connected__esp = true;
         Object.assign(o_state.a_o_motor[0], { n_position: 722 }); Object.assign(o_state.a_o_motor[1], { n_position: -1740 }); Object.assign(o_state.a_o_motor[2], { n_position: 659.4 });
@@ -114,7 +138,7 @@ Deno.test('top bar: the jog keys light up while pressed, the positions follow th
     let s_path__profile = await Deno.makeTempDir();
     let o_server = Deno.serve({ hostname: '127.0.0.1', port: 0, onListen() {} }, async o_request => {
         let s_path = new URL(o_request.url).pathname;
-        if(s_path === '/') return new Response('<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/index.css"><input id="field"><div class="toolbar-group toolbar-group--motor" id="toolbar-motor"></div><div id="app"></div><script type="module" src="/test.js"></script>', { headers: { 'content-type': 'text/html' } });
+        if(s_path === '/') return new Response('<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/index.css"><input id="field"><button id="own" data-key-arrow></button><div class="toolbar-group toolbar-group--motor" id="toolbar-motor"></div><div id="app"></div><script type="module" src="/test.js"></script>', { headers: { 'content-type': 'text/html' } });
         if(s_path === '/index.js') return f_o_response__javascript(s_index);
         if(s_path === '/test.js') return f_o_response__javascript(s_test);
         try {

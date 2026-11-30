@@ -26,7 +26,7 @@ let o_component__tab = {
         },
     },
     template: `
-        <div class="cockpit-tab-strip" role="tablist" @keydown.left.prevent="f_step($event, -1)" @keydown.right.prevent="f_step($event, 1)">
+        <div class="cockpit-tab-strip" role="tablist" data-key-arrow @keydown.left.prevent="f_step($event, -1)" @keydown.right.prevent="f_step($event, 1)">
             <button v-for="o_tab in a_o_tab" :key="o_tab.s_id" type="button" role="tab" data-control-skip
                 class="cockpit-tab" :class="{ active: o_tab.s_id === s_tab, running: o_tab.b_running }"
                 :data-tab="o_tab.s_id" :aria-selected="o_tab.s_id === s_tab" :tabindex="o_tab.s_id === s_tab ? 0 : -1"

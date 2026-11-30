@@ -1,7 +1,7 @@
 import { o_state, f_n_motor__axis } from './index.js';
 import { o_actions, o_action_ui } from './o_actions.js';
-import { f_s_key } from './actions.module.js';
-import { f_b_chord__held, f_s_cap, f_s_step } from './motor_readout.module.js';
+import { f_s_key, f_b_key_arrow__claimed } from './actions.module.js';
+import { f_n_idx__chord__held, f_s_cap, f_s_step } from './motor_readout.module.js';
 
 // Top bar: the keys that drive the motors, laid out as they lie on the
 // keyboard and lit while they are pressed, and next to them where the three
@@ -16,6 +16,11 @@ import { f_b_chord__held, f_s_cap, f_s_step } from './motor_readout.module.js';
 // The caps show the keys the jog actions are bound to, so a changed keymap
 // changes them too. A key lights up whenever it is pressed as a jog key; the
 // caps are dimmed while the keys cannot move anything.
+// X and Y are bound to a letter and to an arrow key: the caps show the kind
+// that was pressed last, W A S D or the arrows. Z has Q and E only.
+//
+//   Q ↑ E
+//   ← ↓ →
 
 let A_S_KEY = ['q', 'w', 'e', 'a', 's', 'd'];
 let A_S_AXIS = ['x', 'y', 'z'];
@@ -40,6 +45,11 @@ let o_component__motor_readout = {
             // key of a jog action -> what its cap shows, and whether it is pressed
             o_s_cap: Object.fromEntries(A_S_KEY.map(function(s_key){ return [s_key, s_key.toUpperCase()]; })),
             o_b_pressed: Object.fromEntries(A_S_KEY.map(function(s_key){ return [s_key, false]; })),
+            // key of a jog action -> the caps of all its chords, as the tooltip lists them
+            o_a_s_cap: Object.fromEntries(A_S_KEY.map(function(s_key){ return [s_key, [s_key.toUpperCase()]]; })),
+            // which chord of the jog actions the caps show: 0 the first (W A S D), 1 the second (the arrows).
+            // the one that was pressed last; an action with fewer chords shows its last one.
+            n_idx__chord: 0,
         };
     },
     computed: {
@@ -51,8 +61,15 @@ let o_component__motor_readout = {
             return '';
         },
         s_tooltip__key: function() {
-            let o_s_cap = this.o_s_cap;
-            let f_s_pair = function(s_key__a, s_key__b){ return [o_s_cap[s_key__a], o_s_cap[s_key__b]].filter(Boolean).join(' '); };
+            let o_a_s_cap = this.o_a_s_cap;
+            // the two keys of an axis, once for each kind of key they are bound to: "A D or ← →"
+            let f_s_pair = function(s_key__a, s_key__b){
+                let a_s_pair = [];
+                for(let n_idx = 0; n_idx < Math.max(o_a_s_cap[s_key__a].length, o_a_s_cap[s_key__b].length); n_idx++){
+                    a_s_pair.push([o_a_s_cap[s_key__a][n_idx], o_a_s_cap[s_key__b][n_idx]].filter(Boolean).join(' '));
+                }
+                return a_s_pair.filter(Boolean).join(' or ');
+            };
             return 'Keys that drive the motors · draft\n'
                 + f_s_pair('a', 'd') + ': X · ' + f_s_pair('w', 's') + ': Y · ' + f_s_pair('q', 'e') + ': Z (focus). Hold a key to move, release it to stop.'
                 + (this.s_reason__idle ? '\n' + this.s_reason__idle : '');
@@ -74,14 +91,24 @@ let o_component__motor_readout = {
         },
         f_refresh_cap: function() {
             for(let s_key of A_S_KEY){
-                let a_a_s_key = this.f_a_a_s_key__chord(s_key);
-                this.o_s_cap[s_key] = a_a_s_key.length ? f_s_cap(a_a_s_key[0]) : '';
+                let a_s_cap = this.f_a_a_s_key__chord(s_key).map(f_s_cap);
+                this.o_a_s_cap[s_key] = a_s_cap;
+                this.o_s_cap[s_key] = a_s_cap.length ? a_s_cap[Math.min(this.n_idx__chord, a_s_cap.length - 1)] : '';
             }
         },
         f_refresh_pressed: function() {
+            let n_idx__chord = this.n_idx__chord;
             for(let s_key of A_S_KEY){
-                let o_key = this._o_key;
-                this.o_b_pressed[s_key] = this.f_a_a_s_key__chord(s_key).some(function(a_s_key){ return f_b_chord__held(a_s_key, o_key); });
+                let a_a_s_key = this.f_a_a_s_key__chord(s_key);
+                let n_idx = f_n_idx__chord__held(a_a_s_key, this._o_key);
+                // a key of X or Y that has just gone down says which kind of key is in use.
+                // Q and E say nothing: they go with the letters and with the arrows.
+                if(n_idx !== -1 && !this.o_b_pressed[s_key] && a_a_s_key.length > 1) n_idx__chord = n_idx;
+                this.o_b_pressed[s_key] = n_idx !== -1;
+            }
+            if(n_idx__chord !== this.n_idx__chord){
+                this.n_idx__chord = n_idx__chord;
+                this.f_refresh_cap();
             }
         },
         // the same keys count as the action system counts them: not while a name is typed, not while its search is open
@@ -89,7 +116,8 @@ let o_component__motor_readout = {
             if(o_evt.isComposing) return;
             let o_key = this._o_key;
             let s_key = f_s_key(o_evt.key);
-            if(o_evt.type === 'keyup') o_key.delete(s_key);
+            // an arrow key that an element uses itself is no jog key
+            if(o_evt.type === 'keyup' || f_b_key_arrow__claimed(o_evt)) o_key.delete(s_key);
             else o_key.add(s_key);
             for(let [s_key__modifier, b_down] of [['Ctrl', o_evt.ctrlKey], ['Alt', o_evt.altKey], ['Shift', o_evt.shiftKey], ['Meta', o_evt.metaKey]]){
                 if(b_down) o_key.add(s_key__modifier);
