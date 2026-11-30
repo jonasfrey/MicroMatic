@@ -35,7 +35,7 @@ let o_component__ml_class_list = {
                     <input class="ml-class-name" type="text" data-control-skip :value="o_class.s_name" :aria-label="'Name of class ' + (n_idx + 1)" maxlength="50"
                         @change="f_on_class_name(o_class, $event)" @keydown.enter="$event.target.blur()" />
                     <span class="ml-class-count" data-tooltip="Boxes · draft&#10;How many boxes of this class the images of the dataset have.">{{ f_n_cnt__bbox__of_class(o_class) }}</span>
-                    <button class="cockpit-icon-button ml-class-order" data-control-skip @click.stop @pointerdown.stop.prevent="f_on_order_down(o_class, $event)"
+                    <button class="cockpit-icon-button ml-class-order" data-control-skip data-key-arrow @click.stop @pointerdown.stop.prevent="f_on_order_down(o_class, $event)"
                         @keydown.up.prevent="f_move_class(o_class, -1)" @keydown.down.prevent="f_move_class(o_class, 1)"
                         :aria-label="'Change order of class ' + o_class.s_name"
                         data-tooltip="Change order&#10;Drag up or down, or press the arrow keys. The keys 1 to 9 follow the order."><ui_icon s_name="order" /></button>

@@ -1,10 +1,12 @@
 import { f_n_rpm__manual } from './manual_speed.module.js';
 import { o_actions } from './o_actions.js';
+import { O_S_KEY__ARROW__JOG } from './actions.module.js';
 import { f_n_motor__axis, o_state, f_send_esp_run_continuous, f_send_esp_stop, f_send_esp_stop_all, f_set_mouse_jog } from './index.js';
 
 // ─── Gamepad constants ──────────────────────────────────────────────
 
-// every key that jogs a motor: wasd for x/y, qe for the third motor
+// every key that jogs a motor: wasd for x/y, qe for the third motor.
+// each names a jog action; x and y have their arrow key as a second binding (O_S_KEY__ARROW__JOG).
 let A_S_KEY__JOG = ['w', 'a', 's', 'd', 'q', 'e'];
 
 let N_DEADZONE = 0.15;
@@ -525,7 +527,8 @@ let o_component__jog = {
             invoke: n_value => { o_state.o_action_axis[s_axis] = n_value; },
         });
         for(let s_key of A_S_KEY__JOG) o_actions.f_register({
-            id: 'motion.key.' + s_key, name: 'Jog ' + ({ a: 'X negative', d: 'X positive', w: 'Y negative', s: 'Y positive', q: 'Z negative', e: 'Z positive' }[s_key]), description: 'Hold to move; release to stop', category: 'Motion', repeat: 'none', bindings: [{ source: 'keyboard', keys: [s_key] }],
+            id: 'motion.key.' + s_key, name: 'Jog ' + ({ a: 'X negative', d: 'X positive', w: 'Y negative', s: 'Y positive', q: 'Z negative', e: 'Z positive' }[s_key]), description: 'Hold to move; release to stop', category: 'Motion', repeat: 'none',
+            bindings: [s_key, O_S_KEY__ARROW__JOG[s_key]].filter(Boolean).map(s_key__bound => ({ source: 'keyboard', keys: [s_key__bound] })),
             accept: o_binding => o_binding.source === 'keyboard' || (o_state.b_enabled__gamepad && o_state.b_armed__gamepad),
             invoke: (n_value, s_phase) => n_value ? o_self.f_on_keydown({ key: s_key }) : o_self.f_on_keyup({ key: s_key }),
         });

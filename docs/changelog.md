@@ -5,6 +5,11 @@ from commit messages; commits titled only "updates" are not listed (see `git log
 
 ## 2026-11-30
 
+**The arrow keys jog X and Y**
+- User test 3: moving the motors with the arrow keys was asked for. The arrow keys move X and Y like A D and W S; the focus stays on Q and E. The keys in the top bar show the kind that was pressed last, the letters or the arrows (draft, as the keys in the top bar are).
+- An arrow key that something on the screen uses itself moves no motor: an open list of a smart select, the handle that orders the classes, a strip of tabs.
+- A keymap that was stored before gains the arrow keys where the keys of X and Y were not changed and no other action uses the arrow key. A keymap is stored as version 2 from now on.
+
 **Every class says how many boxes it has** (draft, not drawn)
 - User test 3: a number per class was asked for, to see how many annotations there are. The row of a class shows, at the right of its name, how many boxes the class has on the images of the dataset. A box counts as soon as it is drawn.
 

@@ -86,7 +86,7 @@ let o_component__smart_selector = {
                 <span class="smart-selector-value" :class="{ empty: !o_object }">{{ o_object ? s_value__short : 'no ' + s_name__kind }}</span>
             </button>
             <teleport to="body">
-                <div ref="el_popup" class="smart-selector-popup" v-if="b_open" role="dialog" :aria-label="s_title__popup" :style="o_style__popup">
+                <div ref="el_popup" class="smart-selector-popup" v-if="b_open" role="dialog" data-key-arrow="page" :aria-label="s_title__popup" :style="o_style__popup">
                     <div class="smart-selector-title">
                         <ui_icon :s_name="s_form === '' ? 'list' : (s_form === 'create' ? 'plus' : 'edit')" /><span>{{ s_title__popup }}</span>
                         <button type="button" class="smart-selector-close" data-control-skip @click="f_close_popup" aria-label="Close" data-tooltip="Close · Esc">&times;</button>
