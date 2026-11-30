@@ -3,6 +3,14 @@
 What changed in the app, newest first. Before 2026-10-25 the entries are taken
 from commit messages; commits titled only "updates" are not listed (see `git log`).
 
+## 2026-11-30
+
+**Only the page of the application calls the app server**
+- A website of someone else that is open in the same browser could open the websocket of the app server and read, change or delete its database. The app server now refuses every request whose page (header `Origin`) is not the application on `http://localhost:8000`; a request from no page, a test or `curl`, is answered as before.
+- The database takes a name of a table or a column from a model only: a read refuses a filter on a column its table does not have, and emptying a table refuses a table that no model has. Before, such a name went into the statement as it was sent.
+- `/api/file` serves the images the app wrote, under `scans/` and `recordings/`, and no other file: before, it served any file of the computer whose path it was given, a key in `~/.ssh` too. A link in these folders that points outside of them is refused as well.
+- The app server answers a request to `localhost` or `127.0.0.1` only (header `Host`). A website can give its own name the address of this computer (DNS rebinding); its page would then have reached the app server as a page of its own.
+
 ## 2026-11-29
 
 **The app server answers this computer only**

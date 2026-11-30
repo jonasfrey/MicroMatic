@@ -1,3 +1,4 @@
+import { resolve, sep } from 'node:path';
 import { f_o_scan_jobs } from './scan_jobs.module.js';
 import { f_o_camera_response } from './camera_functions.module.js';
 import { f_o_about } from './about.module.js';
@@ -57,6 +58,7 @@ import {
     f_recording_mark_interrupted,
     f_o_camera__probe,
     f_ensure_recording_dir,
+    f_s_path__root as f_s_path__root__recording,
 } from "./recording_functions.module.js";
 
 // the pages that run the application: one at a time (page_running.module.js)
@@ -154,9 +156,63 @@ const o_scan_jobs = f_o_scan_jobs({
 });
 await o_scan_jobs.f_init();
 
+// ─── Files served by /api/file ──────────────────────────────────────
+// the folders the app writes its images into: /api/file serves a file in
+// them, and no other file of this computer.
+let a_s_path_folder__served = [s_root_dir + s_ds + 'scans', f_s_path__root__recording()];
+
+// { n_status, s_path }: 200 and the real path of a file in one of the folders
+// above; 403 for a path outside of them, also for a link in them that points
+// outside; 404 for a missing file in them.
+let f_o_file__served = async function(s_path_file) {
+    let s_path__resolved = resolve(s_path_file);
+    let a_s_path_folder = a_s_path_folder__served.filter(function(s_path_folder) {
+        return s_path__resolved.startsWith(resolve(s_path_folder) + sep);
+    });
+    // the path as it is written decides first: a file outside is refused whether it exists or not
+    if (a_s_path_folder.length === 0) return { n_status: 403, s_path: '' };
+    let s_path__real = '';
+    try {
+        s_path__real = await Deno.realPath(s_path__resolved);
+    } catch {
+        return { n_status: 404, s_path: '' };
+    }
+    for (let s_path_folder of a_s_path_folder) {
+        if (s_path__real.startsWith(await Deno.realPath(s_path_folder) + sep)) {
+            return { n_status: 200, s_path: s_path__real };
+        }
+    }
+    return { n_status: 403, s_path: '' };
+};
+
 // ─── Request handler ────────────────────────────────────────────────
 
+// the addresses the page of this application is loaded from: localhost, and
+// 127.0.0.1 before the redirect below. the browser names the address in the
+// header Host of every request. a website of someone else can give its own name
+// the address 127.0.0.1 (DNS rebinding): its page then reaches this server as a
+// page of its own, under its own name in Host. that request is refused.
+let a_s_host__allowed = [`localhost:${n_port}`, `127.0.0.1:${n_port}`];
+
+// the pages that may call the app server: the page of this application.
+// the server answers this computer only (Deno.serve below), but a website of
+// someone else that is open in the same browser runs on this computer too.
+// the browser names the page a request comes from in the header Origin: on
+// every websocket and on every request other than GET and HEAD. a request
+// without Origin is a GET or HEAD of a page, or comes from no page of a
+// browser at all (a test, the launcher, curl): it is answered as before.
+let a_s_origin__allowed = a_s_host__allowed.map(function(s_host) { return 'http://' + s_host; });
+
 let f_handler = async function(o_request, o_conninfo) {
+
+    // ── Only the page of this application ──────────────────────────
+    if (!a_s_host__allowed.includes(o_request.headers.get('host'))) {
+        return new Response(`Forbidden: the app server answers http://localhost:${n_port} only`, { status: 403 });
+    }
+    let s_origin = o_request.headers.get('origin');
+    if (s_origin !== null && !a_s_origin__allowed.includes(s_origin)) {
+        return new Response('Forbidden: only the page of this application calls the app server', { status: 403 });
+    }
 
     // ── Canonical host redirect: 127.0.0.1 → localhost ─────────────
     // Web Serial (and other secure-context APIs) are only exposed on a
@@ -847,14 +903,21 @@ let f_handler = async function(o_request, o_conninfo) {
         }
     }
 
-    // serve file from absolute path
+    // serve a file the app wrote, from its absolute path (f_o_file__served)
     if (s_path === '/api/file') {
         let s_path_file = o_url.searchParams.get('path');
         if (!s_path_file) {
             return new Response('Missing path parameter', { status: 400 });
         }
+        let o_file = await f_o_file__served(s_path_file);
+        if (o_file.n_status === 403) {
+            return new Response('Forbidden: only files under scans/ and recordings/ are served', { status: 403 });
+        }
+        if (o_file.n_status === 404) {
+            return new Response('File not found', { status: 404 });
+        }
         try {
-            let a_n_byte = await Deno.readFile(s_path_file);
+            let a_n_byte = await Deno.readFile(o_file.s_path);
             let s_content_type = f_s_content_type(s_path_file);
             return new Response(a_n_byte, {
                 headers: { 'content-type': s_content_type },

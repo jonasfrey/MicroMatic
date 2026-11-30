@@ -81,6 +81,8 @@ let f_init_db = async function(s_path_db = s_path_database) {
 // generic db CRUD
 
 let f_db_delete_table_data = function(s_name_table){
+    // the name of the table goes into the statement itself: only the table of a model is emptied
+    if(!f_o_model__from_s_name_table(s_name_table)) throw new Error(`Model not found for table ${s_name_table}`);
     o_db.exec('PRAGMA foreign_keys = OFF');
     let v_result = o_db.prepare(`DELETE FROM ${s_name_table}`).run();
     o_db.exec('PRAGMA foreign_keys = ON');
@@ -144,6 +146,10 @@ let f_v_crud__indb = function(
         if (v_o_data) {
             let a_s_filter = [];
             for (let s_key in v_o_data) {
+                // the name of the column goes into the statement itself, its value is a
+                // parameter: only a property of the model names a column
+                let o_model_prop = o_model.a_o_property.find(function(o){ return o.s_name === s_key; });
+                if(!o_model_prop) throw new Error(`Property ${s_key} not found in model ${o_model.s_name}`);
                 a_s_filter.push(`${s_key} = ?`);
             }
             if (a_s_filter.length > 0) {
