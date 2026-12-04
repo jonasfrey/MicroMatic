@@ -28,6 +28,7 @@ let o_component__calibration_overlay = {
             </div>
             <div class="panel-body">
                 <div v-if="s_error__flat" class="focusstack-error">{{ s_error__flat }}</div>
+                <div v-if="o_state.s_error__gpu" class="focusstack-error" role="alert">{{ o_state.s_error__gpu }}</div>
                 <button
                     class="btn-scan-start"
                     style="width: 100%;"
