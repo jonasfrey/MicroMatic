@@ -3,6 +3,19 @@ import { o_state, f_save_setting__debounced } from './index.js';
 import { f_b_flat__loaded, f_b_flat__matches, f_o_flat } from './o_flatfield.module.js';
 import { f_o_exposure_limits, f_o_exposure_histogram } from './exposure.module.js';
 import { o_component__icon } from './o_component__icon.js';
+import { f_o_toast } from './constructors.module.js';
+
+// ─── GPU ────────────────────────────────────────────────────────────
+
+// what the live image is without WebGL, and what brings WebGL back: part of both messages below
+let S_GPU__MISSING = 'The image filter, the exposure markers and the flat-field correction are not drawn on the live image';
+let S_GPU__RESTART = 'close every window of the browser and start it again';
+// the browser gives the page no WebGL: its GPU process is switched off, as it is after three crashes
+let S_ERROR__GPU_UNAVAILABLE = 'GPU not available. ' + S_GPU__MISSING + '. To get the GPU back, ' + S_GPU__RESTART + '.';
+// the browser took WebGL away while the page ran: its GPU process crashed
+let S_ERROR__GPU_LOST = 'GPU context lost. ' + S_GPU__MISSING + ' until the browser has the GPU again. If that does not happen by itself, ' + S_GPU__RESTART + '.';
+// how long the error stays at the top of the screen
+let N_MS__ERROR_GPU = 20000;
 
 // ─── Shader source ──────────────────────────────────────────────────
 
@@ -231,6 +244,7 @@ let o_component__filter = {
                 >{{ o_filter.b_enabled ? 'on' : 'off' }}</button>
             </div>
             <div class="filter-note" v-if="s_error">{{ s_error }}</div>
+            <p class="cam-setting-error" role="alert" v-if="o_state.s_error__gpu">{{ o_state.s_error__gpu }}</p>
             <div class="cockpit-section-head">
                 <span class="filter-label">Exposure</span>
                 <span class="ui-info" tabindex="0" role="note" data-tooltip="Exposure of the raw camera image&#10;Bright: any RGB channel meets the threshold. Dark: all channels meet the threshold. These are pixel warnings; dark or bright areas can be intentional. Works with Processing off."></span>
@@ -373,7 +387,9 @@ let o_component__filter = {
             return (o_state.o_filter.b_enabled || o_state.o_flat_field.b_active ||
                 o_state.o_filter.b_exposure__high || o_state.o_filter.b_exposure__low)
                 && o_state.b_streaming__webcam
-                && !this.s_error;
+                && !this.s_error
+                // without WebGL the raw image shows, not a canvas that stands still
+                && !o_state.s_error__gpu;
         },
         a_s_histogram_path: function() {
             if (!this.o_histogram) return [];
@@ -433,6 +449,23 @@ let o_component__filter = {
         f_el_video: function() {
             return document.getElementById('webcamVideo');
         },
+        // s_error: why WebGL cannot draw right now, '' when it can again.
+        // said once as an error at the top of the screen, and in the windows
+        // Camera and Flat field for as long as it lasts
+        f_set_error__gpu: function(s_error) {
+            o_state.s_error__gpu = s_error;
+            if(s_error) o_state.a_o_toast.push(f_o_toast(s_error, 'error', Date.now(), N_MS__ERROR_GPU));
+        },
+        f_on_context_lost: function(o_evt) {
+            // without this the browser never gives the context back
+            o_evt.preventDefault();
+            // program, buffer and textures are gone with the context: f_b_init_gl makes them again
+            this._o_gl = null;
+            this.f_set_error__gpu(S_ERROR__GPU_LOST);
+        },
+        f_on_context_restored: function() {
+            this.f_set_error__gpu('');
+        },
         f_v_shader: function(o_gl, n_type, s_source) {
             let o_shader = o_gl.createShader(n_type);
             o_gl.shaderSource(o_shader, s_source);
@@ -456,9 +489,11 @@ let o_component__filter = {
             let o_gl = el_canvas.getContext('webgl', { preserveDrawingBuffer: true })
                 || el_canvas.getContext('experimental-webgl');
             if(!o_gl){
-                o_self.s_error = 'WebGL is not available in this browser';
+                o_self.f_set_error__gpu(S_ERROR__GPU_UNAVAILABLE);
                 return false;
             }
+            // lost again before anything was made on it: 'webglcontextlost' says so
+            if(o_gl.isContextLost()) return false;
 
             try {
                 let o_shader__vertex = o_self.f_v_shader(o_gl, o_gl.VERTEX_SHADER, S_SHADER__VERTEX);
@@ -627,11 +662,20 @@ let o_component__filter = {
     },
     mounted: function() {
         let o_self = this;
+        // the browser takes WebGL away when its GPU process crashes, and may give it back
+        o_self._f_on_context_lost = function(o_evt){ o_self.f_on_context_lost(o_evt); };
+        o_self._f_on_context_restored = function(){ o_self.f_on_context_restored(); };
+        o_self.$refs.el_canvas.addEventListener('webglcontextlost', o_self._f_on_context_lost);
+        o_self.$refs.el_canvas.addEventListener('webglcontextrestored', o_self._f_on_context_restored);
         o_self.f_tick();
     },
     beforeUnmount: function() {
         let o_self = this;
         cancelAnimationFrame(o_self.n_id__frame);
+        o_self.$refs.el_canvas.removeEventListener('webglcontextlost', o_self._f_on_context_lost);
+        o_self.$refs.el_canvas.removeEventListener('webglcontextrestored', o_self._f_on_context_restored);
+        // the error belonged to the canvas that goes now
+        o_state.s_error__gpu = '';
     },
 };
 

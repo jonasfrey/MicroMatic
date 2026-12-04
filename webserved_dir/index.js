@@ -289,6 +289,8 @@ let o_state = reactive({
     b_streaming__webcam: false,
     // { s_title, s_detail } while no camera image can be shown and the reason is known, else null
     o_error__webcam: null,
+    // why WebGL cannot draw on the live image right now, '' while it can (o_component__filter.js)
+    s_error__gpu: '',
 
     // USB (UVC) camera hardware settings — one shared object so the toolbar
     // quick bar and the Camera panel always show the same numbers.
