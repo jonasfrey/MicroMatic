@@ -3,6 +3,14 @@
 What changed in the app, newest first. Before 2026-10-25 the entries are taken
 from commit messages; commits titled only "updates" are not listed (see `git log`).
 
+## 2026-12-04
+
+**A browser without GPU says so** (draft, not drawn)
+- The image filter, the exposure markers and the flat-field correction of the live image are drawn with WebGL. In a browser without WebGL the raw image showed while the buttons said "on", and one small line in the window Camera said why. Chrome is in that state after its GPU process has crashed three times, until it is started again.
+- It is an error at the top of the screen now, and a line in the windows Camera and Flat field for as long as it lasts: "GPU not available" when the browser gives the page no WebGL, "GPU context lost" when it takes WebGL away while the page runs.
+- A context that the browser gives back is used again: the line goes and the live image is drawn as before. Until then the raw image shows.
+- Stored images are flat-field corrected without WebGL, as they were.
+
 ## 2026-11-30
 
 **Training: curves epoch by epoch, and "stop early"** (draft, not drawn; needs MicroMatic Server with `feature/train_curve_early_stop`)
