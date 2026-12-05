@@ -183,9 +183,16 @@ let f_apply_camera_resolution = async function(n_scl_x, n_scl_y, n_frame_rate = 
     o_camera.b_applying_resolution = true;
     o_camera.n_ts_ms__apply = Date.now();
     try {
-        let o_constraint = { ...o_track.getConstraints(), width: { exact: n_scl_x }, height: { exact: n_scl_y }, resizeMode: { exact: 'none' } };
+        // chrome applies constraints that hold a camera value in advanced (exposure, white balance) without
+        // their size, and reports no error: the size goes alone, the camera values follow
+        let { advanced: a_o_advanced, ...o_constraint } = o_track.getConstraints();
+        Object.assign(o_constraint, { width: { exact: n_scl_x }, height: { exact: n_scl_y }, resizeMode: { exact: 'none' } });
         if (n_frame_rate > 0) o_constraint.frameRate = { ideal: n_frame_rate };
         await o_track.applyConstraints(o_constraint);
+        if (a_o_advanced?.length && f_b_camera_track__current(o_track)) {
+            try { await o_track.applyConstraints({ ...o_constraint, advanced: a_o_advanced }); }
+            catch (o_error) { o_camera.s_error__setting = o_error.message; }
+        }
         if (!f_b_camera_track__current(o_track)) return false;
         f_read_camera();
         if (b_save) {
@@ -208,6 +215,15 @@ let f_apply_camera_resolution = async function(n_scl_x, n_scl_y, n_frame_rate = 
     }
 };
 
+// the largest size of the camera: the last sensor size of v4l2 (they come smallest first), else the maximum the browser reports
+let f_o_camera_resolution__largest = function() {
+    let o_camera = o_state.o_camera;
+    let o_mode = o_camera.a_o_mode.at(-1);
+    if (o_mode) return { n_width: o_mode.n_scl_x, n_height: o_mode.n_scl_y };
+    let { width: o_width, height: o_height } = o_camera.o_capability;
+    return o_width?.max && o_height?.max ? { n_width: o_width.max, n_height: o_height.max } : null;
+};
+
 // push the saved resolution and controls onto a freshly opened track (once per stream)
 let f_apply_camera__saved = async function() {
     let o_camera = o_state.o_camera;
@@ -227,7 +243,8 @@ let f_apply_camera__saved = async function() {
     o_camera.a_o_mode = o_device?.a_o_mode || [];
     f_set_camera_control(o_device?.a_o_control || []);
 
-    let o_resolution = f_v_setting__saved('o_camera_resolution')?.[o_camera.s_device_id];
+    // a camera without a saved size starts with its largest one. that size is not saved: saved is only a size that was picked
+    let o_resolution = f_v_setting__saved('o_camera_resolution')?.[o_camera.s_device_id] || f_o_camera_resolution__largest();
     if (o_resolution) {
         // a size saved before the list held only real sensor sizes may not exist: keep the open one, no error
         let b_applied = await f_apply_camera_resolution(o_resolution.n_width, o_resolution.n_height, o_resolution.n_frame_rate ?? null, false);

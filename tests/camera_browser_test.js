@@ -49,13 +49,19 @@ Deno.test('camera window applies, saves and restores resolution and controls on 
                     getSettings: () => o_setting,
                     getCapabilities: () => ({ exposureMode: ['continuous', 'manual'], exposureTime: { min: 1, max: 5000, step: 1 } }),
                     getConstraints: () => o_constraint,
-                    // like the browser: a size is only exact and unscaled when the sensor has it
+                    // like chrome: a size is only exact and unscaled when the sensor has it. constraints with a camera value
+                    // in advanced set that value only: the size in them is left out without an error, and only advanced stays
                     applyConstraints: async o => {
+                        if ((o.advanced || []).some(o_set => Object.keys(o_set).length)) {
+                            o_constraint = { advanced: o.advanced };
+                            o_setting = { ...o_setting, ...Object.assign({}, ...o.advanced) };
+                            return;
+                        }
                         let s_resolution = (o.width?.exact ?? o_setting.width) + 'x' + (o.height?.exact ?? o_setting.height);
                         if (b_reject || o.resizeMode?.exact !== 'none' || !['640x480', '1280x720', '1920x1080'].includes(s_resolution)) throw new DOMException('no such mode', 'OverconstrainedError');
                         o_constraint = o;
                         o_setting = { ...o_setting, width: o.width?.exact ?? o_setting.width, height: o.height?.exact ?? o_setting.height,
-                            frameRate: o.frameRate?.ideal ?? o_setting.frameRate, ...Object.assign({}, ...(o.advanced || [])) };
+                            frameRate: o.frameRate?.ideal ?? o_setting.frameRate };
                     }, stop() {} };
                 let o_stream = { getVideoTracks: () => [o_track], getTracks: () => [o_track] };
                 Object.defineProperty(document.getElementById('webcamVideo'), 'srcObject', { value: o_stream });
@@ -75,7 +81,10 @@ Deno.test('camera window applies, saves and restores resolution and controls on 
                 el_camera.value = 'cam1'; el_camera.dispatchEvent(new Event('change', { bubbles: true })); await nextTick();
                 let [el_fps, el_resolution] = document.querySelectorAll('.camera-setting-stack select');
                 let s_list = [...el_resolution.options].map(el => el.value).join(' ');
-                if (s_list !== '640x480 1280x720 1920x1080' || el_resolution.value !== '640x480') throw Error('Resolution list is not the sensor sizes of the camera: ' + s_list + ' / ' + el_resolution.value);
+                // a camera without a saved size starts with its largest sensor size, and that size is not saved
+                if (s_list !== '640x480 1280x720 1920x1080' || el_resolution.value !== '1920x1080') throw Error('Resolution list is not the sensor sizes of the camera: ' + s_list + ' / ' + el_resolution.value);
+                if (o_camera.n_width !== 1920 || o_camera.n_height !== 1080 || o_camera.s_error__resolution) throw Error('A new camera does not start with its largest size: ' + o_camera.n_width + ' ' + o_camera.s_error__resolution);
+                if (o_state.a_o_setting.some(o => o.s_key === 'o_camera_resolution')) throw Error('The start size of a new camera was saved');
 
                 await f_change(el_resolution, '1280x720');
                 if (o_camera.n_width !== 1280 || o_camera.n_height !== 720) throw Error('Resolution not applied: ' + o_camera.s_error__resolution);
@@ -113,6 +122,13 @@ Deno.test('camera window applies, saves and restores resolution and controls on 
                 await new Promise(f_resolve => setTimeout(f_resolve, 400));
                 let o_saved__setting = JSON.parse(o_state.a_o_setting.find(o => o.s_key === 'o_camera_setting').s_value);
                 if (o_saved__setting.s_mode__exposure !== 'manual' || o_saved__setting.n_time__exposure !== 396 || o_saved__setting.o_control.gain !== 20) throw Error('Setting not saved');
+
+                // a size picked after a camera value was set: the size changes, the value stays
+                await f_change(el_resolution, '1920x1080');
+                if (o_camera.n_width !== 1920 || o_camera.n_height !== 1080) throw Error('Resolution not applied after an exposure value: ' + o_camera.n_width + ' ' + o_camera.s_error__resolution);
+                if (o_camera.s_mode__exposure !== 'manual' || o_camera.n_time__exposure !== 396 || !o_constraint.advanced?.length) throw Error('Exposure lost with the resolution');
+                await f_change(el_resolution, '1280x720');
+                if (o_camera.n_width !== 1280) throw Error('Resolution not applied back');
 
                 b_reject = true;
                 await f_change(el_resolution, '1920x1080');
