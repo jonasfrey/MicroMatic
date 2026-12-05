@@ -3,6 +3,12 @@
 What changed in the app, newest first. Before 2026-10-25 the entries are taken
 from commit messages; commits titled only "updates" are not listed (see `git log`).
 
+## 2026-12-05
+
+**The camera changes its resolution again, and a new camera starts with its largest size**
+- In the window Camera a resolution or a frame rate that was picked did nothing, and no error said so: the image stayed as it was, and that size was saved as the choice. Chrome leaves the size out when the constraints of the camera hold an exposure or white balance value, and the app sets these values at every start. The size now goes to the camera alone; the exposure and white balance values follow it.
+- A camera without a saved resolution starts with its largest sensor size: the largest one v4l2 lists, else the maximum the browser reports. Chrome opens a camera with 640 × 480 when a second request for it runs at the same moment, as the one that reads the list of the cameras can. That start size is not saved: saved is only a resolution that was picked in the window Camera.
+
 ## 2026-12-04
 
 **A browser without GPU says so** (draft, not drawn)
